@@ -36,10 +36,10 @@ def unauthorized(message: str) -> HTTPException:
 bearer = HTTPBearer(auto_error=False)
 
 
-def current_level(
+def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-) -> Level:
-    """서명이 검증된 토큰에서만 등급을 읽습니다. 요청 본문이나 다른 헤더는 보지 않습니다."""
+) -> User:
+    """서명이 검증된 토큰에서만 아이디와 등급을 읽습니다. 요청 본문이나 다른 헤더는 보지 않습니다."""
     if credentials is None:
         raise unauthorized("Not authenticated")
     try:
@@ -49,6 +49,6 @@ def current_level(
             algorithms=[ALGORITHM],  # alg=none 등 다른 알고리즘은 여기서 거부됩니다.
             options={"require": ["sub", "level", "iat", "exp"]},
         )
-        return Level(payload["level"])
+        return User(payload["sub"], Level(payload["level"]))
     except (jwt.InvalidTokenError, ValueError):
         raise unauthorized("Not authenticated")

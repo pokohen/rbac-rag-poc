@@ -9,10 +9,10 @@ JWT 로그인과 권한 등급별 RAG 문서 조회를 보여주는 **교육용*
 
 ## 실행 방법
 
-Python 3.10 이상이 필요합니다. LLM API 키는 없어도 됩니다.
+Python 3.12~3.14가 필요합니다(검색 모델 라이브러리가 아직 3.15를 지원하지 않습니다). LLM API 키는 없어도 됩니다. 처음 켤 때 검색 모델 약 800MB를 `.models`에 내려받습니다.
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv   # 3.12나 3.14도 됩니다
 source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -24,13 +24,13 @@ uvicorn app.main:app --env-file .env
 
 ### (선택) Claude로 답변 만들기
 
-`.env`에 `ANTHROPIC_API_KEY=...`를 추가하고 서버를 다시 시작하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답입니다. 키가 없거나 호출이 실패하면 자동으로 `sources` 방식이 됩니다.
+`.env`에 `ANTHROPIC_API_KEY=...`를 추가하고 서버를 다시 시작하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답, `none`이면 답을 찾지 못한 것입니다. 키가 없거나 호출이 실패하면 자동으로 `sources` 방식이 되고, 질문 다시 쓰기는 건너뜁니다.
 
-키를 넣으면 질문과 찾은 근거가 Anthropic API로 전송되고 사용 요금이 나옵니다. 테스트는 키가 있어도 실제 API를 부르지 않습니다.
+키를 넣으면 질문과 찾은 근거, 그리고 질문을 다시 쓸 때는 최근 대화 5개가 Anthropic API로 전송되고 사용 요금이 나옵니다. 테스트는 키가 있어도 실제 API를 부르지 않습니다.
 
 ### 둘러보기
 
-브라우저에서 http://127.0.0.1:8000 을 열면 사용자 화면이 나옵니다. 등급을 바꿔 가며 같은 질문을 하고 `reorg-plan` 문서를 열어 보세요. API를 직접 눌러 보려면 http://127.0.0.1:8000/docs 를 여세요. 테스트는 `python -m pytest`로 실행합니다.
+브라우저에서 http://127.0.0.1:8000 을 열면 사용자 화면이 나옵니다. 등급을 바꿔 가며 같은 질문을 하고 `reorg-plan` 문서를 열어 보세요. API를 직접 눌러 보려면 http://127.0.0.1:8000/docs 를 여세요. 테스트는 `python -m pytest`로 실행합니다. 진짜 검색 모델까지 확인하려면 `python -m pytest -m models`도 실행하세요.
 
 ### 계정 만들기
 
@@ -136,19 +136,51 @@ JWT는 서버가 **서명한 출입증**입니다.
 - **LLM에게 "숨겨 줘"라고 지시하면?** LLM은 이미 내용을 읽었으므로 교묘한 질문에 말해 버릴 수 있습니다. 애초에 주지 않은 내용은 말할 수 없습니다.
 - **검색한 뒤에 거르면?** 상위 3개가 전부 임원 문서일 때 모두 지워져, 볼 수 있는 문서가 있는데도 결과가 비게 됩니다. 결과가 줄어든 것이 숨은 문서가 있다는 단서도 됩니다.
 
-이해하기 쉽도록 검색은 두 글자씩 겹치는 정도를 세는 방식입니다. 실제로는 임베딩 검색으로 바꾸면 되지만, 거르는 순서는 그대로여야 합니다. LLM을 켜도 [app/answer.py](app/answer.py)에는 이미 걸러진 청크만 전달됩니다.
+LLM을 켜도 [app/llm.py](app/llm.py)에는 이미 걸러진 청크만 전달됩니다.
+
+## 검색과 답변의 전체 흐름
+
+```mermaid
+flowchart TD
+    Q[사용자 질문] --> F[등급으로 후보 거르기]
+    F --> B[BM25 검색: 단어로 찾기] & V[벡터 검색: 의미로 찾기]
+    B & V --> R[RRF: 두 순위 합치기]
+    R --> C[크로스 인코더: 관련도 다시 채점]
+    C --> T{기준 통과 문서 있음?}
+    T -- 예 --> A[LLM 답변 생성: 문서 + 질문]
+    T -- 아니오 --> L{재시도 가능? 최대 2번}
+    L -- 예 --> W[LLM 질문 다시 쓰기: 대화 + 질문]
+    W --> F
+    L -- 아니오 --> N[답을 찾지 못했습니다]
+```
+
+- **왜 두 가지로 검색할까?** BM25는 정확한 단어에, 벡터 검색은 "합치는 거"와 "조직 개편"처럼 다른 말로 쓴 같은 뜻에 강합니다.
+- **왜 다시 채점할까?** 앞의 두 검색은 "그나마 가까운 것"을 내놓습니다. 크로스 인코더는 질문과 문서를 함께 읽어 정말 관련 있는지 점수를 매기므로, "답이 없다"를 판단할 수 있습니다.
+- **왜 코드로 통제할까?** 다시 시도할지, 몇 번까지 할지는 [app/harness.py](app/harness.py)가 정합니다. LLM에게 맡기면 끝없이 반복하거나 근거 없이 답할 수 있습니다.
+
+권한이 없어서 못 찾은 경우에도 "답을 찾지 못했습니다"라고만 답합니다. 404와 같은 이유입니다.
+
+## 대화 기록
+
+질문과 답변은 아이디별로 `app.db`에 저장되고, 다시 로그인하면 이어서 보입니다. 질문을 다시 쓸 때 최근 대화 5개를 참고하므로 "그건 언제야?" 같은 질문도 이해할 수 있습니다.
+
+기록에도 권한이 필요합니다. 임원일 때 받은 답변에는 임원용 내용이 들어 있으므로, 답변 당시의 등급을 함께 저장하고 지금 등급 이하의 기록만 꺼냅니다([app/history.py](app/history.py)). 등급이 내려가면 예전 기록은 화면에도, LLM에게도 전달되지 않습니다.
 
 ## 코드 읽는 순서
 
 | 파일 | 내용 |
 |---|---|
-| [app/users.py](app/users.py) | 등급, 계정 저장(SQLite), 비밀번호 확인 |
+| [app/users.py](app/users.py) | 등급, 계정, 비밀번호 확인 |
+| [app/db.py](app/db.py) | SQLite 연결과 표 |
 | [app/manage.py](app/manage.py) | 등급 변경, 데모 계정 (터미널 전용) |
 | [app/auth.py](app/auth.py) | JWT 발급과 검증 |
 | [app/documents.py](app/documents.py) | 가짜 문서 청크 |
-| [app/search.py](app/search.py) | 권한 필터와 검색 |
-| [app/answer.py](app/answer.py) | 근거로 답변 만들기 (Claude 또는 이어 붙이기) |
-| [app/main.py](app/main.py) | API 5개와 화면 연결 |
+| [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
+| [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
+| [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |
+| [app/harness.py](app/harness.py) | 전체 흐름, 기준 분기, 횟수 제한 |
+| [app/history.py](app/history.py) | 아이디별 대화 기록 |
+| [app/main.py](app/main.py) | API 6개와 화면 연결 |
 | [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 

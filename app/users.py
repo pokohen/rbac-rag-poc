@@ -1,17 +1,13 @@
 """사용자 계정. SQLite 파일(app.db)에 저장하며, 비밀번호는 원문이 아니라 argon2 해시만 남깁니다."""
 
-import os
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import IntEnum
-from pathlib import Path
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
-DB_PATH = os.environ.get("DB_PATH") or Path(__file__).parent.parent / "app.db"
+from app.db import connect
 
 password_hasher = PasswordHasher()
 # 없는 아이디일 때도 똑같이 해시를 계산해, 응답 시간으로 아이디 존재 여부를 알기 어렵게 합니다.
@@ -30,27 +26,6 @@ class Level(IntEnum):
 class User:
     username: str
     level: Level
-
-
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    """DB를 열고, 문제없이 끝나면 저장(commit)한 뒤 닫습니다."""
-    db = sqlite3.connect(DB_PATH)
-    try:
-        with db:
-            db.execute(
-                """CREATE TABLE IF NOT EXISTS users (
-                    username      TEXT PRIMARY KEY,
-                    password_hash TEXT NOT NULL,
-                    level         INTEGER NOT NULL CHECK (level IN (1, 2, 3))
-                )"""
-            )
-            yield db
-    finally:
-        db.close()
-
-
-# SQL에 값을 넣을 때는 항상 ?를 씁니다. 문자열을 직접 이어 붙이면 SQL 인젝션에 뚫립니다.
 
 
 def create_user(username: str, password: str, level: Level = Level.STAFF) -> bool:

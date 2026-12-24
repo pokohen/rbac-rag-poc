@@ -10,11 +10,13 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import answer
+from app import harness, llm
 from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
+from app.db import DB_PATH
 from app.documents import CHUNKS
 from app.main import app
-from app.users import DB_PATH, Level, set_level
+from app.search import bm25_search, rrf
+from app.users import Level, set_level
 
 client = TestClient(app)
 
@@ -246,7 +248,7 @@ def test_mixed_document_shows_only_visible_chunks():
 
 def use_fake_claude(monkeypatch, create):
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
-    monkeypatch.setattr(answer, "client", fake)
+    monkeypatch.setattr(llm, "client", fake)
 
 
 def claude_reply(text, stop_reason="end_turn"):
@@ -278,12 +280,6 @@ def test_llm_never_receives_higher_chunks(monkeypatch, username):
             assert chunk.text not in requests[0]
 
 
-def test_llm_is_not_called_without_sources(monkeypatch):
-    use_fake_claude(monkeypatch, lambda **_: pytest.fail("근거가 없으면 부르면 안 됩니다"))
-    data = ask("staff", "zzzz").json()
-    assert (data["sources"], data["answered_by"]) == ([], "sources")
-
-
 def test_llm_failure_falls_back_to_sources(monkeypatch):
     request = httpx2.Request("POST", "https://example.invalid")
 
@@ -311,3 +307,116 @@ def test_home_page_is_public_and_contains_no_documents():
     assert response.headers["content-type"].startswith("text/html")
     for chunk in CHUNKS:
         assert chunk.text not in response.text
+
+
+# --- 하네스: 기준 분기, 질문 다시 쓰기, 횟수 제한 ---
+
+
+def fake_llm(monkeypatch, rewrites=()):
+    """질문 재작성 요청에는 rewrites를 차례로, 답변 요청에는 "요약"을 돌려줍니다."""
+    calls = {"rewrite": [], "answer": []}
+    replies = iter(rewrites)
+
+    def create(system, messages, **_):
+        kind = "rewrite" if system == llm.REWRITE_RULES else "answer"
+        calls[kind].append(messages[0]["content"])
+        return claude_reply(next(replies) if kind == "rewrite" else "요약")
+
+    use_fake_claude(monkeypatch, create)
+    return calls
+
+
+def test_good_question_is_answered_without_rewriting(monkeypatch):
+    calls = fake_llm(monkeypatch)
+    data = ask("staff").json()
+    assert (data["answered_by"], data["searched"]) == ("llm", [QUESTION])
+    assert (len(calls["rewrite"]), len(calls["answer"])) == (0, 1)
+
+
+def test_failed_search_is_retried_with_rewritten_question(monkeypatch):
+    calls = fake_llm(monkeypatch, ["휴가 신청 방법"])
+    data = ask("staff", "연차 쓰고파").json()
+    assert data["searched"] == ["연차 쓰고파", "휴가 신청 방법"]
+    assert [s["chunk_id"] for s in data["sources"]] == ["vacation-request"]
+    assert "연차 쓰고파" in calls["answer"][0]
+
+
+def test_rewriting_stops_at_the_limit(monkeypatch):
+    calls = fake_llm(monkeypatch, [f"zz{i}" for i in range(10)])
+    data = ask("staff", "zzzz").json()
+    assert len(calls["rewrite"]) == harness.MAX_REWRITES
+    assert calls["answer"] == []
+    assert (data["answer"], data["answered_by"], data["sources"]) == (
+        harness.NOT_FOUND, "none", []
+    )
+
+
+def test_same_rewrite_stops_early(monkeypatch):
+    calls = fake_llm(monkeypatch, ["zzzz", "zzzz"])
+    assert ask("staff", "zzzz").json()["answered_by"] == "none"
+    assert len(calls["rewrite"]) == 1
+
+
+def test_forbidden_topic_looks_like_unknown_topic():
+    # 임원 문서에 답이 있는 질문과, 어디에도 답이 없는 질문의 응답이 같습니다.
+    forbidden, unknown = ask("staff", "달빛팀 구름팀").json(), ask("staff", "zzzz").json()
+    assert ask("exec", "달빛팀 구름팀").json()["sources"]
+    del forbidden["searched"], unknown["searched"]
+    assert forbidden == unknown
+
+
+def test_rrf_prefers_chunks_found_by_both_searches():
+    a, b, c = CHUNKS[:3]
+    assert rrf([[a, b], [c, b]])[0] == b
+
+
+def test_bm25_ranks_matching_chunk_first():
+    assert bm25_search("휴가 신청", CHUNKS)[0].id == "vacation-request"
+
+
+# --- 대화 기록 ---
+
+
+def new_user(username):
+    assert signup(username).status_code == 201
+
+
+def login_new(username):
+    body = {"username": username, "password": "my-password-1"}
+    return auth(client.post("/login", json=body).json()["access_token"])
+
+
+def test_history_is_saved_per_user():
+    new_user("writer"), new_user("reader")
+    headers = login_new("writer")
+    for question in (QUESTION, "zzzz"):
+        client.post("/query", json={"question": question}, headers=headers)
+    # 다시 로그인해도 남아 있고, 순서대로 나옵니다.
+    history = client.get("/history", headers=login_new("writer")).json()
+    assert [m["question"] for m in history] == [QUESTION, "zzzz"]
+    assert history[0]["sources"][0]["chunk_id"] == "bonus-payday"
+    assert client.get("/history", headers=login_new("reader")).json() == []
+    assert client.get("/history").status_code == 401
+
+
+def test_demoted_user_loses_higher_level_history(monkeypatch):
+    new_user("demoted")
+    set_level("demoted", Level.EXEC)
+    client.post("/query", json={"question": "달빛팀 구름팀"}, headers=login_new("demoted"))
+    set_level("demoted", Level.STAFF)
+    headers = login_new("demoted")
+    assert client.get("/history", headers=headers).json() == []
+    # 질문을 다시 쓰는 LLM에게도 임원 때의 대화가 넘어가지 않습니다.
+    calls = fake_llm(monkeypatch, ["zz1", "zz2"])
+    client.post("/query", json={"question": "zzzz"}, headers=headers)
+    assert calls["rewrite"] and "달빛" not in "".join(calls["rewrite"])
+
+
+def test_rewriter_sees_previous_conversation(monkeypatch):
+    new_user("talker")
+    headers = login_new("talker")
+    client.post("/query", json={"question": "휴가 신청"}, headers=headers)
+    calls = fake_llm(monkeypatch, ["휴가 신청 기한"])
+    data = client.post("/query", json={"question": "그건 언제야"}, headers=headers).json()
+    assert "사용자: 휴가 신청" in calls["rewrite"][0]
+    assert data["searched"][-1] == "휴가 신청 기한"

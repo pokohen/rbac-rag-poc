@@ -49,6 +49,7 @@
   .bubble { max-width: 86%; padding: 7px 11px; background: var(--soft); border-radius: 4px 14px 14px 14px; }
   .bubble.mine { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 14px 4px 14px 14px; }
   .text { white-space: pre-wrap; }
+  .divider { align-self: center; margin: 4px 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { padding: 5px 11px; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; font-size: 13px; }
   .chip:hover { background: var(--accent-soft); }
@@ -210,13 +211,23 @@ function showLogin(message = "") {
   $("login-error").textContent = message;
 }
 
-function showApp() {
+async function showApp() {
   const { sub, level } = readPayload(token);
   $("who").textContent = `${sub} · ${LEVEL_NAMES[level]} 등급`;
   $("login-form").reset();
   $("login").hidden = true;
   $("app").hidden = $("logout").hidden = false;
   showTab("chat");
+  const loadedWith = token;
+  const { status, data } = await api("/history");
+  if (token !== loadedWith) return;
+  if (status === 200 && data.length > 0) {
+    for (const message of data) {
+      addBubble(message.question, "mine");
+      addSources(addBubble(message.answer), message.sources);
+    }
+    add($("messages"), "p", "여기까지 지난 대화입니다", "muted divider");
+  }
   addBubble(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
   const chips = add($("messages"), "div", "", "chips");
   for (const example of EXAMPLES) {
@@ -225,6 +236,7 @@ function showApp() {
       $("ask-form").requestSubmit();
     });
   }
+  chips.scrollIntoView({ block: "nearest" });
 }
 
 onSubmit("login-form", async (form) => {
@@ -245,7 +257,7 @@ onSubmit("login-form", async (form) => {
       return;
     }
     token = data.access_token;
-    showApp();
+    await showApp();
   } catch {
     error.textContent = OFFLINE;
   }
@@ -260,6 +272,13 @@ function addBubble(text, className = "") {
   return bubble;
 }
 
+function addSources(bubble, sources) {
+  if (sources.length === 0) return;
+  const details = add(bubble, "details");
+  add(details, "summary", `근거 ${sources.length}개 보기`);
+  addChunks(details, sources);
+}
+
 onSubmit("ask-form", async (form) => {
   const askedWith = token;
   addBubble(form.get("question"), "mine");
@@ -271,10 +290,10 @@ onSubmit("ask-form", async (form) => {
     if (token !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
     if (status === 401) return showLogin(EXPIRED);
     text.textContent = status === 200 ? data.answer : "질문을 처리하지 못했습니다.";
-    if (status === 200 && data.sources.length > 0) {
-      const details = add(reply, "details");
-      add(details, "summary", `근거 ${data.sources.length}개 보기`);
-      addChunks(details, data.sources);
+    if (status === 200) {
+      const rewritten = data.searched.slice(1);
+      if (rewritten.length > 0) add(reply, "p", `이렇게 바꿔 찾았어요: ${rewritten.join(" → ")}`, "muted");
+      addSources(reply, data.sources);
     }
   } catch {
     text.textContent = OFFLINE;

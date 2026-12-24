@@ -1,17 +1,32 @@
 """HTTP API. 실행 방법은 README를 참고하세요."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.answer import write_answer
-from app.auth import create_token, current_level, unauthorized
-from app.search import search, visible_chunks
-from app.users import Level, check_password, create_user
+from app import harness, models
+from app.auth import create_token, current_user, unauthorized
+from app.documents import Chunk
+from app.history import recent_messages, save_message
+from app.search import visible_chunks
+from app.users import User, check_password, create_user
 
-app = FastAPI(title="RBAC RAG PoC (교육용)")
+HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
+HISTORY_FOR_REWRITE = 5  # 질문을 다시 쓸 때 참고할 지난 대화 수
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # 첫 질문이 느리지 않도록, 서버를 켤 때 모델을 미리 불러옵니다.
+    models.embedding_model()
+    models.rerank_model()
+    yield
+
+
+app = FastAPI(title="RBAC RAG PoC (교육용)", lifespan=lifespan)
 
 
 class LoginRequest(BaseModel):
@@ -27,6 +42,10 @@ class SignupRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+
+
+def to_json(chunk: Chunk) -> dict:
+    return {"chunk_id": chunk.id, "doc_id": chunk.doc_id, "text": chunk.text}
 
 
 def not_found() -> HTTPException:
@@ -55,28 +74,45 @@ def login(body: LoginRequest):
 
 
 @app.post("/query")
-def query(body: QueryRequest, level: Level = Depends(current_level)):
-    chunks = search(body.question, level)
-    answer, answered_by = write_answer(body.question, chunks)
+def query(body: QueryRequest, user: User = Depends(current_user)):
+    history = recent_messages(user, HISTORY_FOR_REWRITE)
+    result = harness.run(body.question, user.level, history)
+    save_message(user, body.question, result.answer, [c.id for c in result.chunks])
     return {
-        "answer": answer,
-        "answered_by": answered_by,
-        "sources": [{"chunk_id": c.id, "doc_id": c.doc_id, "text": c.text} for c in chunks],
+        "answer": result.answer,
+        "answered_by": result.answered_by,
+        "searched": result.searched,
+        "sources": [to_json(c) for c in result.chunks],
     }
 
 
+@app.get("/history")
+def get_history(user: User = Depends(current_user)):
+    """내 지난 대화. 다른 사람의 기록이나 지금보다 높은 등급일 때의 기록은 나오지 않습니다."""
+    visible = {c.id: c for c in visible_chunks(user.level)}
+    return [
+        {
+            "question": m.question,
+            "answer": m.answer,
+            "created_at": m.created_at,
+            "sources": [to_json(visible[i]) for i in m.chunk_ids if i in visible],
+        }
+        for m in recent_messages(user, HISTORY_SHOWN)
+    ]
+
+
 @app.get("/documents/{doc_id}")
-def get_document(doc_id: str, level: Level = Depends(current_level)):
+def get_document(doc_id: str, user: User = Depends(current_user)):
     """문서에서 내가 볼 수 있는 청크만 돌려줍니다. 하나도 없으면 없는 문서와 같습니다."""
-    chunks = [c for c in visible_chunks(level) if c.doc_id == doc_id]
+    chunks = [c for c in visible_chunks(user.level) if c.doc_id == doc_id]
     if not chunks:
         raise not_found()
-    return {"doc_id": doc_id, "chunks": [{"chunk_id": c.id, "text": c.text} for c in chunks]}
+    return {"doc_id": doc_id, "chunks": [to_json(c) for c in chunks]}
 
 
 @app.get("/chunks/{chunk_id}")
-def get_chunk(chunk_id: str, level: Level = Depends(current_level)):
-    for c in visible_chunks(level):
+def get_chunk(chunk_id: str, user: User = Depends(current_user)):
+    for c in visible_chunks(user.level):
         if c.id == chunk_id:
-            return {"chunk_id": c.id, "doc_id": c.doc_id, "text": c.text}
+            return to_json(c)
     raise not_found()

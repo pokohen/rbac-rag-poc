@@ -20,3 +20,25 @@ def demo_accounts():
     from app.manage import seed_demo
 
     seed_demo()
+
+
+@pytest.fixture(autouse=True)
+def fake_models(request, monkeypatch):
+    """큰 모델을 내려받지 않도록, 글자가 겹치는 정도로 흉내 냅니다. (models 표시 테스트는 진짜 사용)"""
+    if "models" in request.keywords:
+        return
+    from app import models, search
+
+    def embed(text):
+        vector = [0.0] * 64
+        for pair in search.bigrams(text):
+            vector[(ord(pair[0]) * 31 + ord(pair[1])) % 64] += 1
+        return vector
+
+    def relevance(question, texts):
+        wanted = set(search.bigrams(question))
+        return [len(wanted & set(search.bigrams(t))) / max(len(wanted), 1) for t in texts]
+
+    search.chunk_vector.cache_clear()
+    monkeypatch.setattr(models, "embed", embed)
+    monkeypatch.setattr(models, "relevance", relevance)
