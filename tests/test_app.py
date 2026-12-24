@@ -246,3 +246,14 @@ def test_llm_failure_falls_back_to_sources(monkeypatch):
         data = ask("staff").json()
         assert data["answered_by"] == "sources"
         assert data["answer"] == data["sources"][0]["text"]
+
+
+# --- 화면 ---
+
+
+def test_home_page_is_public_and_contains_no_documents():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    for chunk in CHUNKS:
+        assert chunk.text not in response.text

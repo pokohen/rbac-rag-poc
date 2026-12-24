@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사내 문서 도우미 (데모)</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f6f4; --card: #fff; --text: #1d2521; --muted: #5c6862; --line: #d9deda; --accent: #1f6b4f; --on-accent: #fff; --error: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151917; --card: #1e2421; --text: #e8ece9; --muted: #a0aca5; --line: #38413c; --accent: #7fcfae; --on-accent: #10201a; --error: #ff9c94; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 24px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 20px 0 8px; color: var(--muted); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; }
+  #login form { flex-direction: column; }
+  label { display: block; font-size: 14px; color: var(--muted); }
+  .grow { flex: 1 1 220px; }
+  input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  button { align-self: flex-end; padding: 10px 18px; font: inherit; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  button.plain { background: transparent; color: var(--accent); padding: 6px 12px; font-size: 14px; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .error { color: var(--error); }
+  .text { white-space: pre-wrap; margin: 0; }
+  .result { margin-top: 16px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { border-top: 1px solid var(--line); padding: 10px 0; }
+  code { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>사내 문서 도우미</h1>
+    <div class="row" id="account" hidden>
+      <span id="who"></span>
+      <button class="plain" id="logout">로그아웃</button>
+    </div>
+  </header>
+
+  <section id="login">
+    <h2>로그인</h2>
+    <form id="login-form">
+      <label>아이디 <input name="username" autocomplete="username" required></label>
+      <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>로그인</button>
+    </form>
+    <p class="error" id="login-error" role="alert"></p>
+    <p class="muted">데모 계정으로 채우기 (가짜 데이터 전용)</p>
+    <div class="row">
+      <button class="plain" data-demo="staff">일반</button>
+      <button class="plain" data-demo="lead">팀장</button>
+      <button class="plain" data-demo="exec">임원</button>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <section>
+      <h2>질문하기</h2>
+      <form id="ask-form">
+        <label class="grow">궁금한 내용 <input name="question" maxlength="500" value="성과급 지급 기준과 총예산을 알려줘" required></label>
+        <button>질문</button>
+      </form>
+      <div class="result" id="ask-result" aria-live="polite"></div>
+    </section>
+    <section>
+      <h2>문서 열기</h2>
+      <form id="doc-form">
+        <label class="grow">문서 ID <input name="doc_id" value="reorg-plan" required></label>
+        <button>열기</button>
+      </form>
+      <div class="result" id="doc-result" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
+
+// 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
+let token = null;
+
+async function api(path, body) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
+  });
+  return { status: response.status, data: await response.json() };
+}
+
+// 서버가 준 글은 HTML이 아니라 항상 글자로만 넣습니다(textContent).
+function add(parent, tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  parent.append(element);
+  return element;
+}
+
+function addChunks(parent, chunks) {
+  const list = add(parent, "ul", "");
+  for (const chunk of chunks) {
+    const item = add(list, "li", "");
+    add(item, "p", chunk.text, "text");
+    add(item, "code", chunk.chunk_id);
+  }
+}
+
+function showLogin(message = "") {
+  token = null;
+  $("ask-result").replaceChildren();
+  $("doc-result").replaceChildren();
+  $("app").hidden = $("account").hidden = true;
+  $("login").hidden = false;
+  $("login-error").textContent = message;
+}
+
+// JWT의 payload는 비밀키 없이 누구나 읽을 수 있습니다. 여기서는 화면 표시에만 쓰고,
+// 진짜 권한 확인은 서버가 서명을 검증해서 합니다. 이 값을 고쳐도 권한은 바뀌지 않습니다.
+function readPayload(jwt) {
+  return JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+}
+
+// 폼 제출 공통 처리: 버튼 잠그기, 요청, 오류 표시
+function onSubmit(formId, resultId, waiting, handle) {
+  $(formId).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter ?? event.target.querySelector("button");
+    const result = $(resultId);
+    button.disabled = true;
+    result.replaceChildren();
+    if (waiting) add(result, "p", waiting, "muted");
+    try {
+      await handle(new FormData(event.target), result);
+    } catch {
+      result.replaceChildren();
+      add(result, "span", "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.", "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+onSubmit("login-form", "login-error", "", async (form, result) => {
+  const { status, data } = await api("/login", Object.fromEntries(form));
+  if (status !== 200) {
+    result.textContent = "아이디 또는 비밀번호가 맞지 않습니다.";
+    return;
+  }
+  token = data.access_token;
+  const { sub, level } = readPayload(token);
+  $("who").textContent = `${sub} · ${LEVEL_NAMES[level]}`;
+  $("login-form").reset();
+  $("login").hidden = true;
+  $("app").hidden = $("account").hidden = false;
+});
+
+const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
+
+onSubmit("ask-form", "ask-result", "답변을 만드는 중…", async (form, result) => {
+  const { status, data } = await api("/query", { question: form.get("question") });
+  if (status === 401) return showLogin(EXPIRED);
+  result.replaceChildren();
+  if (status !== 200) return add(result, "p", "질문을 처리하지 못했습니다.", "error");
+  add(result, "p", data.answer, "text");
+  if (data.sources.length === 0) return;
+  add(result, "h3", `근거 ${data.sources.length}개`);
+  addChunks(result, data.sources);
+});
+
+onSubmit("doc-form", "doc-result", "여는 중…", async (form, result) => {
+  const { status, data } = await api(`/documents/${encodeURIComponent(form.get("doc_id").trim())}`);
+  if (status === 401) return showLogin(EXPIRED);
+  result.replaceChildren();
+  // 화면도 "권한이 없습니다"라고 추측해 말하지 않습니다. 서버가 알려준 것은 404뿐입니다.
+  if (status !== 200) return add(result, "p", "문서를 찾을 수 없습니다. (404)", "error");
+  addChunks(result, data.chunks);
+});
+
+$("logout").addEventListener("click", () => showLogin());
+for (const button of document.querySelectorAll("[data-demo]")) {
+  button.addEventListener("click", () => {
+    const form = $("login-form");
+    form.username.value = button.dataset.demo;
+    form.password.value = `demo-${button.dataset.demo}-pw`;
+  });
+}
+</script>
+</body>
+</html>

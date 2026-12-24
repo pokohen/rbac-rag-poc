@@ -1,6 +1,9 @@
 """HTTP API. 실행 방법은 README를 참고하세요."""
 
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.answer import write_answer
@@ -23,6 +26,11 @@ class QueryRequest(BaseModel):
 def not_found() -> HTTPException:
     # '없음'과 '권한 없음'이 모두 이 응답을 씁니다. 이유를 구분해 적으면 존재가 드러납니다.
     return HTTPException(404, "Not Found")
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(Path(__file__).parent / "index.html")
 
 
 @app.post("/login")

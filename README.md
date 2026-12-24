@@ -30,7 +30,7 @@ uvicorn app.main:app --env-file .env
 
 ### 둘러보기
 
-브라우저에서 http://127.0.0.1:8000/docs 를 열면 API를 눌러 볼 수 있습니다. 테스트는 `python -m pytest`로 실행합니다.
+브라우저에서 http://127.0.0.1:8000 을 열면 사용자 화면이 나옵니다. 계정을 바꿔 가며 같은 질문을 하고 `reorg-plan` 문서를 열어 보세요. API를 직접 눌러 보려면 http://127.0.0.1:8000/docs 를 여세요. 테스트는 `python -m pytest`로 실행합니다.
 
 ### 데모 계정 (데모 전용 비밀번호)
 
@@ -132,7 +132,8 @@ JWT는 서버가 **서명한 출입증**입니다.
 | [app/documents.py](app/documents.py) | 가짜 문서 청크 |
 | [app/search.py](app/search.py) | 권한 필터와 검색 |
 | [app/answer.py](app/answer.py) | 근거로 답변 만들기 (Claude 또는 이어 붙이기) |
-| [app/main.py](app/main.py) | API 4개 |
+| [app/main.py](app/main.py) | API 4개와 화면 연결 |
+| [app/index.html](app/index.html) | 사용자 화면 (로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 
 로그인 시도 횟수 제한, 토큰 갱신, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

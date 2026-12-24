@@ -14,7 +14,8 @@ from app.documents import Chunk
 MODEL = "claude-opus-5-6"
 SYSTEM_PROMPT = (
     "사내 문서 질의응답 도우미입니다. <sources> 안의 근거만 사용해 한국어로 짧게 답하세요. "
-    "근거에 없는 내용은 추측하지 말고 근거에서 찾을 수 없다고 말하세요."
+    "근거에 없는 내용은 추측하지 말고 근거에서 찾을 수 없다고 말하세요. "
+    "마크다운 기호 없이 일반 텍스트로 쓰세요."
 )
 
 logger = logging.getLogger("uvicorn.error")
