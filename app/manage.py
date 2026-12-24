@@ -52,13 +52,13 @@ def main() -> None:
     elif args.command == "add-admin":
         if not add_admin(args.username):
             parser.exit(1, "그런 아이디가 없습니다.\n")
-        print("관리자로 지정했습니다. 화면을 새로고침해 다시 로그인하면 비밀 방이 보입니다.")
+        print("관리자로 지정했습니다. 화면을 새로고침하면 비밀 방이 보입니다.")
     elif args.command == "remove-admin":
         if not remove_admin(args.username):
             parser.exit(1, "관리자가 아닙니다.\n")
         print("관리자에서 해제했습니다. 바로 적용됩니다.")
     elif set_level(args.username, LEVELS[args.level]):
-        print("바꿨습니다. 다시 로그인하면 적용됩니다.")
+        print("바꿨습니다. 화면을 새로고침하면 적용됩니다.")
     else:
         parser.exit(1, "그런 아이디가 없습니다.\n")
 

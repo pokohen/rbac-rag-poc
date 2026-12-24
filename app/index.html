@@ -131,7 +131,7 @@
   <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
 </svg>
-<section id="login">
+<section id="login" hidden>
   <div id="card">
     <div class="brand row"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span><strong>사내 문서 도우미</strong></div>
     <h2 id="login-title"></h2>
@@ -180,7 +180,7 @@
       <button id="clear" class="link">대화 지우기</button>
     </header>
     <section id="room" aria-labelledby="place" hidden>
-      <p class="muted">바꾼 등급은 그 사람이 다시 로그인하면 적용됩니다. 이미 로그인한 사람은 최대 15분 동안 이전 등급이 남습니다.</p>
+      <p class="muted">바꾼 등급은 그 사람이 화면을 새로고침하면 적용됩니다. 새로고침하지 않아도 길어야 15분 안에 바뀝니다.</p>
       <p id="room-status" role="status"></p>
       <ul id="room-list"></ul>
     </section>
@@ -234,12 +234,13 @@ const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세�
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
 const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 
-// 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
+// access 토큰은 이 변수에만 둡니다. 새로고침하면 사라지지만, 쿠키의 refresh 토큰으로 새로 받습니다.
+// refresh 토큰은 HttpOnly 쿠키라 이 코드에서도 읽을 수 없고, 브라우저가 알아서 보냅니다.
 let token = null;
 let session = 0; // 같은 토큰이 다시 발급되어도 이전 로그인과 구분합니다.
 let signingUp = false;
 
-async function api(path, body, method = body ? "POST" : "GET") {
+async function send(path, body, method) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers["Content-Type"] = "application/json";
@@ -247,6 +248,29 @@ async function api(path, body, method = body ? "POST" : "GET") {
     method, headers, body: body && JSON.stringify(body),
   });
   return { status: response.status, data: response.status === 204 ? null : await response.json() };
+}
+
+// access 토큰이 만료됐으면(401) 새로 받아 한 번만 다시 보냅니다.
+async function api(path, body, method = body ? "POST" : "GET") {
+  const response = await send(path, body, method);
+  if (response.status !== 401 || !token || !await renew()) return response;
+  return send(path, body, method);
+}
+
+async function renew() {
+  const started = session;
+  const { status, data } = await send("/auth/refresh", null, "POST");
+  if (status !== 200 || started !== session) return false;
+  const before = readPayload(token);
+  const after = readPayload(data.access_token);
+  if (after.sub !== before.sub) return false; // 다른 탭에서 다른 아이디로 로그인한 경우
+  token = data.access_token;
+  if (after.level !== before.level) { // 그사이 등급이 바뀐 경우
+    $("level").textContent = LEVEL_NAMES[after.level];
+    const documents = await send("/documents", null, "GET");
+    if (started === session && documents.status === 200) showDocumentList(documents.data);
+  }
+  return started === session;
 }
 
 // 서버가 준 글은 HTML이 아니라 항상 글자로만 넣습니다(textContent).
@@ -556,6 +580,7 @@ $("key-delete").onclick = () => updateKey("DELETE");
 // --- 문서 ---
 
 function showDocumentList(documents) {
+  $("doc-list").replaceChildren();
   for (const { doc_id, title } of documents) {
     const button = add($("doc-list"), "button", title, "row");
     const icon = $("topic").cloneNode(true);
@@ -679,9 +704,28 @@ $("switch").onclick = () => {
   setSignup(!signingUp);
   $("login-form").elements.username.focus();
 };
-$("logout").onclick = () => showLogin();
+$("logout").onclick = async () => {
+  showLogin();
+  try {
+    await send("/auth/logout", null, "POST");
+  } catch {
+    $("login-error").textContent = "서버에 연결하지 못해 로그아웃을 마치지 못했습니다. 새로고침한 뒤 다시 로그아웃하세요.";
+  }
+};
+
+// 화면을 열 때: 쿠키에 refresh 토큰이 남아 있으면 로그인을 이어 갑니다.
+async function restoreLogin() {
+  try {
+    const { status, data } = await send("/auth/refresh", null, "POST");
+    if (status !== 200) return showLogin();
+    token = data.access_token;
+  } catch {
+    return showLogin(OFFLINE);
+  }
+  await showApp();
+}
 showRoom(false);
-setSignup(false);
+restoreLogin();
 </script>
 </body>
 </html>
