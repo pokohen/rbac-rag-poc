@@ -12,7 +12,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import harness, llm, main
+from app import harness, limits, llm, main
 from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
 from app.db import DB_PATH
 from app.documents import CHUNKS, TITLES
@@ -429,6 +429,27 @@ def test_history_is_saved_per_user():
     assert client.get("/history").status_code == 401
 
 
+def test_delete_history_removes_only_mine():
+    new_user("cleaner"), new_user("keeper")
+    mine, other = login_new("cleaner"), login_new("keeper")
+    for headers in (mine, other):
+        client.post("/query", json={"question": QUESTION}, headers=headers)
+    assert client.delete("/history").status_code == 401
+    assert client.delete("/history", headers=mine).status_code == 204
+    assert client.get("/history", headers=mine).json() == []
+    assert len(client.get("/history", headers=other).json()) == 1
+
+
+def test_delete_history_includes_hidden_higher_level_messages():
+    new_user("former_exec")
+    set_level("former_exec", Level.EXEC)
+    client.post("/query", json={"question": QUESTION}, headers=login_new("former_exec"))
+    set_level("former_exec", Level.STAFF)
+    assert client.delete("/history", headers=login_new("former_exec")).status_code == 204
+    set_level("former_exec", Level.EXEC)
+    assert client.get("/history", headers=login_new("former_exec")).json() == []
+
+
 def test_demoted_user_loses_higher_level_history(monkeypatch):
     new_user("demoted")
     set_level("demoted", Level.EXEC)
@@ -577,3 +598,21 @@ def test_master_password_comes_from_env(monkeypatch):
     # 값을 바꾸고 다시 켜면 예전 비밀번호는 막힙니다.
     assert start_server_and_login("second-pw", "first-pw").status_code == 401
     assert start_server_and_login("second-pw", "second-pw").status_code == 200
+
+
+def test_too_many_logins_are_blocked_per_ip(monkeypatch):
+    def try_login(browser, password="wrong"):
+        body = {"username": "staff", "password": password}
+        return browser.post("/login", json=body).status_code
+
+    now = 1000.0
+    monkeypatch.setattr(limits.time, "monotonic", lambda: now)
+    assert [try_login(client) for _ in range(limits.MAX_ATTEMPTS)] == [401] * limits.MAX_ATTEMPTS
+    # 막힌 뒤에는 맞는 비밀번호도, 회원가입도 받지 않습니다.
+    assert try_login(client, "demo-staff-pw") == 429
+    signup = {"username": "blocked_user", "password": "long-enough"}
+    assert client.post("/signup", json=signup).status_code == 429
+    # 다른 IP는 영향이 없고, 1분이 지나면 풀립니다.
+    assert try_login(TestClient(app, client=("203.0.113.9", 1)), "demo-staff-pw") == 200
+    now += limits.WINDOW
+    assert try_login(client, "demo-staff-pw") == 200
