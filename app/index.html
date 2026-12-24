@@ -52,10 +52,6 @@
   #channel svg,#room-channel svg,#topic { color:var(--purple) }
   #doc-heading { margin:22px 10px 8px; font-size:12px; color:var(--muted) }
   #doc-list svg { width:17px; color:#979aae }
-  #doc-form { margin:6px 12px 0; gap:4px; background:#111219; padding:4px; border-radius:8px; border:1px solid var(--line) }
-  #doc-form input { font-size:14px; background:none; padding:5px; border:none }
-  #doc-form input:focus { font-size:16px }
-  #doc-form button { flex:none; padding:5px 9px; background:#30313d; font-size:13px }
   footer { padding:13px; background:#13141b }
   footer .avatar { position:relative }
   footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:var(--mint); border:3px solid #13141b; width:9px; height:9px; border-radius:50% }
@@ -162,10 +158,6 @@
       <h2 id="doc-heading">내 문서</h2>
       <div id="doc-list"></div>
     </nav>
-    <form class="row" id="doc-form">
-      <input name="doc_id" placeholder="문서를 클릭해보세요" aria-label="문서 ID" autocomplete="off" required>
-      <button>열기</button>
-    </form>
     <button id="key-settings" class="row">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="M12 11l8-8m-4 4 3 3m-1-5 3 3"/></svg>
       내 Claude 키
@@ -222,7 +214,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
-const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "내년에 몇 명 뽑아?"];
+const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "휴가는 어떻게 신청해?"];
+const LIMITED = "저는 사내 문서에 있는 내용만 답하도록 일부러 기능을 줄여 둔 도우미예요. 잡담이나 일반 상식은 답하지 못해요. 이런 질문은 어떠세요?";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
 const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 
@@ -359,16 +352,8 @@ async function showApp() {
     return;
   }
   const welcome = addMessage(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
-  const chips = add(welcome, "div", "", "chips");
   $("ask-form").elements.question.disabled = false;
-  for (const example of EXAMPLES) {
-    add(chips, "button", example, "chip").addEventListener("click", () => {
-      if ($("ask-form").querySelector("button").disabled) return;
-      $("ask-form").elements.question.value = example;
-      $("ask-form").requestSubmit();
-    });
-  }
-  chips.scrollIntoView({ block: "nearest" });
+  addExamples(welcome);
   if (!registered) askForKey();
 }
 
@@ -424,6 +409,19 @@ function addSources(bubble, sources) {
   addChunks(details, sources);
 }
 
+// 누르면 바로 질문하는 예시 버튼
+function addExamples(bubble) {
+  const chips = add(bubble, "div", "", "chips");
+  for (const example of EXAMPLES) {
+    add(chips, "button", example, "chip").addEventListener("click", () => {
+      if ($("ask-form").querySelector("button").disabled) return;
+      $("ask-form").elements.question.value = example;
+      $("ask-form").requestSubmit();
+    });
+  }
+  chips.scrollIntoView({ block: "nearest" });
+}
+
 function askForKey() {
   const reply = addMessage("질문하려면 먼저 내 Claude API 키를 등록해 주세요. 요금은 등록한 내 키로만 나갑니다.");
   const chips = add(reply, "div", "", "chips");
@@ -456,6 +454,11 @@ onSubmit("ask-form", async (form) => {
       const rewritten = data.searched.slice(1);
       if (rewritten.length > 0) add(reply, "p", `이렇게 바꿔 찾았어요: ${rewritten.join(" → ")}`, "muted");
       addSources(reply, data.sources);
+      if (data.answered_by === "none") {
+        // 엉뚱한 질문이든 권한이 없는 내용이든 똑같이 안내합니다. 다르게 말하면 숨긴 문서가 있다는 것이 드러납니다.
+        add(reply, "p", LIMITED, "text");
+        addExamples(reply);
+      }
     }
   } catch {
     if (session !== askedWith) return;
@@ -513,44 +516,34 @@ function showDocumentList(documents) {
     icon.removeAttribute("id");
     icon.querySelector("use").setAttribute("href", "#file");
     button.prepend(icon);
-    button.addEventListener("click", () => {
-      $("doc-form").elements.doc_id.value = doc_id;
-      $("doc-form").requestSubmit();
-    });
+    button.addEventListener("click", () => openDocument(doc_id));
   }
 }
 
-onSubmit("doc-form", async (form) => {
+async function openDocument(id) {
   const started = session;
-  const id = form.get("doc_id").trim();
   const result = $("doc-result");
-  const missing = "문서를 찾을 수 없습니다. (404)";
-  $("doc-id").textContent = "";
+  const stale = () => session !== started || $("doc-id").textContent !== id; // 그사이 다른 문서를 열었으면 버립니다.
+  $("doc-id").textContent = id;
   result.textContent = "문서를 불러오는 중…";
   $("document").showModal();
   $("document").scrollTop = 0;
   try {
-    // 빈 경로나 상대 경로로 다른 API를 호출하지 않습니다.
-    if (!id || id === "." || id === "..") {
-      result.textContent = missing;
-      return;
-    }
     const { status, data } = await api(`/documents/${encodeURIComponent(id)}`);
-    if (session !== started) return;
+    if (stale()) return;
     if (status === 401) return showLogin(EXPIRED);
     // 열 수 없는 이유를 추측하거나 구분하지 않습니다.
     if (status !== 200) {
-      result.textContent = missing;
+      result.textContent = "문서를 찾을 수 없습니다. (404)";
       return;
     }
     result.replaceChildren();
-    $("doc-id").textContent = data.doc_id;
     add(result, "h2", data.title);
     addChunks(result, data.chunks);
   } catch {
-    if (session === started) result.textContent = missing;
+    if (!stale()) result.textContent = OFFLINE;
   }
-});
+}
 
 // --- 비밀 방 (관리자만) ---
 // 메뉴를 숨기는 것은 편의일 뿐입니다. 관리자가 아니면 서버가 404로 막습니다.
