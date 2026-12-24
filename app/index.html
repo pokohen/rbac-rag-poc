@@ -49,6 +49,10 @@
   .bubble { max-width: 86%; padding: 7px 11px; background: var(--soft); border-radius: 4px 14px 14px 14px; }
   .bubble.mine { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 14px 4px 14px 14px; }
   .text { white-space: pre-wrap; }
+  .scroll h2 { font-size: 14px; }
+  .notes { padding-left: 16px; list-style: disc; }
+  .notes li { margin-top: 4px; padding: 0; border: 0; font-size: 12px; }
+  a { color: var(--accent); }
   #doc-result h2 { font-size: 14px; }
   #doc-count { font-size: 13px; margin-top: 6px; }
   .divider { align-self: center; margin: 4px 0; }
@@ -116,9 +120,27 @@
         <button class="send">열기</button>
       </form>
     </section>
+    <section class="panel" id="settings" hidden>
+      <div class="scroll">
+        <h2>내 Claude API 키</h2>
+        <p id="key-status" role="status"></p>
+        <ul class="notes muted">
+          <li>요금은 내 키로만 나갑니다. 키가 없어도 질문은 할 수 있고, 찾은 근거를 그대로 보여드려요.</li>
+          <li>claude.ai 구독이 아니라 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>에서 만든 API 키가 필요합니다.</li>
+          <li>키는 암호화해 저장하고 다시 보여주지 않습니다. 서버 관리자는 풀 수 있으니 믿을 수 있는 서버에만 등록하세요.</li>
+        </ul>
+        <p class="error" id="key-error" role="alert"></p>
+        <button class="link" id="key-delete" hidden>등록한 키 삭제</button>
+      </div>
+      <form class="composer" id="key-form">
+        <input name="api_key" type="password" maxlength="300" placeholder="sk-ant-…" aria-label="Claude API 키" autocomplete="off" required>
+        <button class="send">등록</button>
+      </form>
+    </section>
     <nav>
       <button data-tab="chat">대화</button>
       <button data-tab="docs">문서</button>
+      <button data-tab="settings">내 키</button>
     </nav>
   </div>
 </main>
@@ -134,13 +156,14 @@ const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시�
 // 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
 let token = null;
 let signingUp = false;
+let hasKey = false; // 키 자체는 화면에 남기지 않고, 등록했는지만 기억합니다.
 
-async function api(path, body) {
+async function api(path, body, method = body ? "POST" : "GET") {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers["Content-Type"] = "application/json";
   const response = await fetch(path, {
-    method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
+    method, headers, body: body && JSON.stringify(body),
   });
   return { status: response.status, data: await response.json() };
 }
@@ -209,6 +232,8 @@ function showLogin(message = "") {
   $("doc-list").replaceChildren();
   $("ask-form").reset();
   $("doc-form").reset();
+  $("key-form").reset();
+  $("key-error").textContent = "";
   $("who").textContent = TAGLINE;
   $("app").hidden = $("logout").hidden = true;
   $("login").hidden = false;
@@ -224,9 +249,12 @@ async function showApp() {
   $("app").hidden = $("logout").hidden = false;
   showTab("chat");
   const loadedWith = token;
-  const [{ status, data }, documents] = await Promise.all([api("/history"), api("/documents")]);
+  const [{ status, data }, documents, key] = await Promise.all([
+    api("/history"), api("/documents"), api("/api-key"),
+  ]);
   if (token !== loadedWith) return;
   if (documents.status === 200) showDocumentList(documents.data);
+  if (key.status === 200) showKeyStatus(key.data);
   if (status === 200 && data.length > 0) {
     for (const message of data) {
       addBubble(message.question, "mine");
@@ -235,6 +263,10 @@ async function showApp() {
     add($("messages"), "p", "여기까지 지난 대화입니다", "muted divider");
   }
   addBubble(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
+  if (!hasKey) {
+    add($("messages"), "button", "내 Claude 키를 등록하면 Claude가 답을 써 줘요", "link")
+      .addEventListener("click", () => showTab("settings"));
+  }
   const chips = add($("messages"), "div", "", "chips");
   for (const example of EXAMPLES) {
     add(chips, "button", example, "chip").addEventListener("click", () => {
@@ -299,6 +331,9 @@ onSubmit("ask-form", async (form) => {
     if (status === 200) {
       const rewritten = data.searched.slice(1);
       if (rewritten.length > 0) add(reply, "p", `이렇게 바꿔 찾았어요: ${rewritten.join(" → ")}`, "muted");
+      if (hasKey && data.answered_by === "sources") {
+        add(reply, "p", "Claude를 쓰지 못해 근거를 그대로 보여드려요. 내 키와 사용 한도를 확인하세요.", "muted");
+      }
       addSources(reply, data.sources);
     }
   } catch {
@@ -339,6 +374,41 @@ onSubmit("doc-form", async (form) => {
     add(result, "p", OFFLINE, "error");
   }
 });
+
+// --- 내 Claude 키 ---
+
+function showKeyStatus({ registered, hint }) {
+  hasKey = registered;
+  $("key-status").textContent = registered ? `등록됨 (끝 네 글자: ${hint})` : "아직 등록하지 않았습니다.";
+  $("key-delete").hidden = !registered;
+}
+
+const KEY_ERRORS = {
+  400: "Claude가 이 키를 받아들이지 않았습니다. 다시 확인하세요.",
+  422: "키 형식을 확인하세요.",
+  503: "지금은 키를 확인할 수 없습니다. 잠시 뒤 다시 시도하세요.",
+};
+
+async function changeKey(method, body) {
+  const askedWith = token;
+  $("key-error").textContent = "";
+  try {
+    const { status, data } = await api("/api-key", body, method);
+    if (token !== askedWith) return;
+    if (status === 401) return showLogin(EXPIRED);
+    if (status === 200) {
+      $("key-form").reset();
+      showKeyStatus(data);
+    } else {
+      $("key-error").textContent = KEY_ERRORS[status] ?? "키를 저장하지 못했습니다.";
+    }
+  } catch {
+    $("key-error").textContent = OFFLINE;
+  }
+}
+
+onSubmit("key-form", (form) => changeKey("PUT", { api_key: form.get("api_key") }));
+$("key-delete").addEventListener("click", () => changeKey("DELETE"));
 
 // --- 화면 전환 ---
 
