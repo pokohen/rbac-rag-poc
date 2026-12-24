@@ -5,83 +5,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 문서 도우미 (데모)</title>
 <style>
-  :root { color-scheme: light; --accent: #5e56f0; --accent-soft: #eeedfe; --text: #242428; --muted: #696973; --soft: #f4f4f7; --line: #e7e7ec; --error: #c9302c; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: linear-gradient(160deg, #e9e7ff, #f6f6fa 55%); color: var(--text); font: 14px/1.5 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-  button, input { font: inherit; }
-  button { cursor: pointer; border: 0; }
-  button:disabled { opacity: .5; cursor: wait; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  h1, h2, p, ul { margin: 0; padding: 0; }
+  :root { color-scheme:dark; --line:#373841; --muted:#b0b2c3; --purple:#b6afff; --accent:#6254de; --mint:#72e3c8 }
+  * { box-sizing:border-box; min-width:0; scrollbar-width:thin; scrollbar-color:#595967 transparent }
+  [hidden] { display:none !important }
+  body { margin:0; background:#22232b; color:#f4f4fa; font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; word-break:keep-all }
+  h1,h2,p,ul { margin:0; padding:0 }
+  h1,h2 { font-size:16px }
+  button,input { font:inherit; color:inherit; border:none; padding:0; border-radius:6px }
+  button,summary { cursor:pointer; background:none }
+  button:hover { background:#ffffff10; color:white }
+  button:disabled { opacity:.55; cursor:wait }
+  :focus-visible { outline:2px solid var(--mint); outline-offset:1px }
+  input { width:100%; background:#13141b; padding:10px; border:1px solid var(--line) }
+  input::placeholder { color:#aaabbb }
+  @media(pointer:coarse) { input { font-size:16px } }
+  svg { display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none }
+  .row,header,footer { display:flex; align-items:center; gap:10px }
+  .grow { flex:1 }
+  .muted,time,code { font-size:12px; color:var(--muted) }
+  .error { color:#ff9baf }
+  .primary { background:var(--accent); color:white; padding:10px; font-weight:650 }
+  .primary:hover { background:#7164ec }
+  .link { color:var(--purple); padding:6px }
+  .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#8be1cd; color:#15383a; border-radius:50%; font-weight:800; font-size:17px }
+  .bot { background:#7869f6; color:white }
+  .bot svg { width:26px; height:26px }
 
-  /* 메신저 창 */
-  main { width: 100%; max-width: 360px; height: min(580px, calc(100dvh - 32px)); display: flex; flex-direction: column; overflow: hidden; background: #fff; border-radius: 20px; box-shadow: 0 12px 36px rgb(36 32 100 / .18); }
-  @media (min-width: 401px) { main:has(#app[hidden]) { height: auto; } } /* 로그인 화면은 내용만큼만 */
-  @media (max-width: 400px) { main { height: 100dvh; border-radius: 0; } }
-  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  h1 { font-size: 14px; line-height: 1.3; }
-  .avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 11px; background: var(--accent); }
-  .avatar svg { width: 18px; height: 18px; }
-  .grow { flex: 1; min-width: 0; }
-  .muted { color: var(--muted); font-size: 12px; }
-  .error { color: var(--error); }
-  .link { background: none; color: var(--accent); font-weight: 600; font-size: 13px; padding: 4px 8px; border-radius: 8px; }
-  .link:hover { background: var(--accent-soft); }
+  /* 로그인과 회원가입 */
+  #login { min-height:100dvh; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at top,#37335c,transparent 70%),#16171e }
+  #card { width:min(374px,100%); padding:26px; border-radius:15px; background:#22232c; border:1px solid #424353; box-shadow:0 18px 55px #0004 }
+  #login-title { margin:20px 0 4px; font-size:23px }
+  #login-form { display:grid; gap:14px; margin:18px 0 10px }
+  label { font-size:13px; font-weight:600 }
+  label input { margin-top:5px; font-weight:400 }
+  .switch { text-align:center }
 
-  /* 로그인 */
-  #login { flex: 1; overflow-y: auto; padding: 24px 20px 16px; }
-  #login h2 { font-size: 19px; line-height: 1.35; margin-bottom: 4px; }
-  #login form { display: grid; gap: 10px; margin: 16px 0 8px; }
-  label { font-size: 12px; font-weight: 600; }
-  input { width: 100%; padding: 8px 12px; font-size: 14px; color: var(--text); background: var(--soft); border: 1px solid transparent; border-radius: 10px; }
-  @media (pointer: coarse) { input { font-size: 16px; } } /* 휴대폰에서 입력할 때 화면이 확대되지 않게 */
-  label input { margin-top: 4px; font-weight: 400; }
-  input:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
-  .primary { padding: 9px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
-  .primary:hover { background: #4d45dc; }
-  .switch { display: flex; justify-content: center; align-items: center; margin-top: 8px; }
+  /* 왼쪽 문서 목록과 계정 */
+  #app { height:100dvh; display:flex }
+  aside,main { display:flex; flex-direction:column }
+  aside { width:244px; background:#191a21; border-right:1px solid var(--line) }
+  header { height:54px; flex:none; padding:0 18px; border-bottom:1px solid var(--line) }
+  .brand .avatar { width:31px; height:31px; border-radius:10px }
+  nav { flex:1; overflow:auto; padding:14px 10px }
+  nav button { width:100%; padding:7px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
+  #channel { background:#363353; color:#f3f1ff; font-weight:650 }
+  #channel svg,#topic { color:var(--purple) }
+  #doc-heading { margin:22px 10px 8px; font-size:12px; color:var(--muted) }
+  #doc-list svg { width:17px; color:#979aae }
+  #doc-form { margin:12px 4px; gap:4px; background:#111219; padding:4px; border-radius:8px; border:1px solid var(--line) }
+  #doc-form input { background:none; padding:5px; border:none }
+  #doc-form button { flex:none; padding:5px 9px; background:#30313d; font-size:13px }
+  footer { padding:13px; background:#13141b }
+  footer .avatar { position:relative }
+  footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:var(--mint); border:3px solid #13141b; width:9px; height:9px; border-radius:50% }
+  #logout { font-size:12px; padding:6px; flex:none; color:#ced0de }
+  .mobile,#shade { display:none }
 
-  /* 대화와 문서 */
-  #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .scroll { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-  .bubble { max-width: 86%; padding: 7px 11px; background: var(--soft); border-radius: 4px 14px 14px 14px; }
-  .bubble.mine { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 14px 4px 14px 14px; }
-  .text { white-space: pre-wrap; }
-  #doc-result h2 { font-size: 14px; }
-  #doc-count { font-size: 13px; margin-top: 6px; }
-  .divider { align-self: center; margin: 4px 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { padding: 5px 11px; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; font-size: 13px; }
-  .chip:hover { background: var(--accent-soft); }
-  details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 5px; }
-  summary { cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 600; }
-  ul { list-style: none; }
-  li { margin-top: 6px; padding: 7px 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
-  code { color: var(--muted); font-size: 11px; }
-  .composer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
-  .send { flex: none; padding: 0 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
-  nav { display: flex; border-top: 1px solid var(--line); }
-  nav button { flex: 1; padding: 8px; font-size: 13px; background: none; color: var(--muted); font-weight: 600; }
-  nav button:focus-visible { outline-offset: -3px; }
-  nav button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 2px var(--accent); }
+  /* 메시지는 아래부터 채우고, 입력창은 항상 보이게 둡니다. */
+  main { flex:1 }
+  #topic { width:24px; height:24px }
+  .description { border-left:1px solid #464753; padding-left:14px; margin-left:5px; font-size:13px }
+  #messages { flex:1; overflow:auto; padding:16px 0 }
+  #stream { min-height:100%; display:flex; flex-direction:column; justify-content:flex-end }
+  article { display:flex; gap:12px; padding:9px 22px }
+  article:hover { background:#0001 }
+  article .avatar { margin-top:3px }
+  article .row { gap:7px; flex-wrap:wrap; color:var(--purple) }
+  .mine .row { color:var(--mint) }
+  .badge { font-size:11px; padding:0 5px; background:#49427c; border-radius:4px; color:#edeaff; font-weight:650 }
+  .mine .badge { background:#214842; color:#98f1dc }
+  .text { white-space:pre-wrap; color:#e0e0ec; margin-top:3px; max-width:80ch }
+  .divider { display:flex; align-items:center; gap:12px; margin:14px 22px }
+  .divider::before,.divider::after { content:""; height:1px; background:var(--line); flex:1 }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+  .chip { border:1px solid #514e77; padding:6px 10px; background:#302f46; color:#d6d1ff; font-size:13px }
+  .chip:hover { background:#464264 }
+  details { margin-top:7px; max-width:700px }
+  summary { color:var(--purple); width:fit-content; font-size:13px; font-weight:600 }
+  ul { list-style:none }
+  li { margin-top:7px; background:#1a1b23; padding:9px 14px; border-left:3px solid #8276fa; border-radius:4px }
+  #ask-form { margin:0 20px 18px; background:#31323f; border:1px solid #494a5b; border-radius:12px; padding:7px 8px 7px 16px; color:var(--muted) }
+  #ask-form input { background:none; border:none; padding:6px 0; color:white; outline:none }
+  #ask-form:focus-within { border-color:var(--purple) }
+  #ask-form button { padding:8px }
+  dialog { width:min(580px,94%); background:#24252f; color:inherit; border:1px solid #474856; border-radius:12px; padding:20px }
+  dialog::backdrop,#shade { background:#090a10bb }
+  #doc-result { margin-top:14px }
+  @media(max-width:700px) {
+    .mobile { display:block; padding:5px }
+    aside { display:none; position:fixed; inset:0 auto 0 0; z-index:2; width:min(280px,88%) }
+    #app.open aside { display:flex }
+    #app.open #shade { display:block; position:fixed; inset:0; z-index:1 }
+    .description { display:none }
+    header { padding:0 10px }
+    article { padding:8px 12px; gap:9px }
+    .avatar { width:31px; height:31px }
+    #ask-form { margin:0 10px 10px; padding-left:10px }
+    #ask-form>svg { display:none }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div class="avatar" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M9.5 12h5M9.5 16h5"/></svg>
-    </div>
-    <div class="grow">
-      <h1>사내 문서 도우미</h1>
-      <p class="muted" id="who">궁금한 사내 규정을 물어보세요</p>
-    </div>
-    <button class="link" id="logout" hidden>로그아웃</button>
-  </header>
-
-  <section id="login">
+<!-- 화면에서 반복해서 쓰는 아이콘 -->
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+  <symbol id="robot" viewBox="0 0 24 24">
+    <path d="M12 6V3m-1 0h2M2 12v3m20-3v3"/>
+    <rect x="4" y="7" width="16" height="13" rx="5" fill="white"/>
+    <path d="M9 12v2m6-2v2" stroke="#5143bd" stroke-width="2.4"/>
+  </symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+</svg>
+<section id="login">
+  <div id="card">
+    <div class="brand row"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span><strong>사내 문서 도우미</strong></div>
     <h2 id="login-title"></h2>
     <p class="muted" id="login-help"></p>
     <form id="login-form">
@@ -94,45 +131,59 @@
       <span class="muted" id="switch-text"></span>
       <button class="link" id="switch" type="button"></button>
     </div>
-  </section>
-
-  <div id="app" hidden>
-    <section class="panel" id="chat">
-      <div class="scroll" id="messages" role="log"></div>
-      <form class="composer" id="ask-form">
-        <input name="question" maxlength="500" placeholder="메시지를 입력하세요" aria-label="질문" autocomplete="off" required>
-        <button class="send">전송</button>
-      </form>
-    </section>
-    <section class="panel" id="docs" hidden>
-      <div class="scroll">
-        <p class="muted">데모 안내: 임원 전용 문서 reorg-plan과 없는 문서 no-such-id를 차례로 열어 비교해 보세요.</p>
-        <div id="doc-result" aria-live="polite"></div>
-        <h2 id="doc-count"></h2>
-        <div class="chips" id="doc-list"></div>
-      </div>
-      <form class="composer" id="doc-form">
-        <input name="doc_id" value="reorg-plan" aria-label="문서 ID" autocomplete="off" required>
-        <button class="send">열기</button>
-      </form>
-    </section>
-    <nav>
-      <button data-tab="chat">대화</button>
-      <button data-tab="docs">문서</button>
-    </nav>
   </div>
-</main>
-
+</section>
+<div id="app" hidden>
+  <div id="shade"></div>
+  <aside id="sidebar">
+    <header class="brand">
+      <span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span>
+      <h1 class="grow">사내 문서 도우미</h1>
+      <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
+    </header>
+    <nav aria-label="대화와 문서">
+      <button class="row" id="channel" aria-current="page"><svg aria-hidden="true"><use href="#hash"/></svg>대화</button>
+      <h2 id="doc-heading">내 문서</h2>
+      <div id="doc-list"></div>
+      <form class="row" id="doc-form">
+        <input name="doc_id" placeholder="문서 ID 입력" aria-label="문서 ID" autocomplete="off" required>
+        <button>열기</button>
+      </form>
+    </nav>
+    <footer>
+      <span class="avatar" id="initial" aria-hidden="true"></span>
+      <div class="grow"><strong id="who"></strong><p class="muted" id="level"></p></div>
+      <button id="logout">로그아웃</button>
+    </footer>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" class="mobile" aria-label="메뉴 열기" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+      <svg id="topic" aria-hidden="true"><use href="#hash"/></svg>
+      <h2>대화</h2><span class="description muted">사내 문서에 대해 물어보세요</span>
+    </header>
+    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div id="stream"></div></div>
+    <form class="row" id="ask-form">
+      <svg aria-hidden="true"><use href="#hash"/></svg>
+      <input name="question" maxlength="500" placeholder="대화에 메시지 보내기" aria-label="질문" autocomplete="off" required>
+      <button class="primary" aria-label="전송"><svg viewBox="0 0 24 24"><path d="M3 3l18 9-18 9 3-9zM6 12h14"/></svg></button>
+    </form>
+  </main>
+</div>
+<dialog id="document" aria-label="문서 보기">
+  <div class="row"><span class="grow muted" id="doc-id"></span><form method="dialog"><button class="link">닫기 ✕</button></form></div>
+  <div id="doc-result" aria-live="polite"></div>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
 const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "내년에 몇 명 뽑아?"];
-const TAGLINE = $("who").textContent;
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
 const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 
 // 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
 let token = null;
+let session = 0; // 같은 토큰이 다시 발급되어도 이전 로그인과 구분합니다.
 let signingUp = false;
 
 async function api(path, body) {
@@ -175,11 +226,12 @@ function onSubmit(formId, handle) {
     event.preventDefault();
     const button = event.target.querySelector("button");
     if (button.disabled) return;
+    const started = session;
     button.disabled = true;
     try {
       await handle(new FormData(event.target));
     } finally {
-      button.disabled = false;
+      if (started === session) button.disabled = false;
     }
   });
 }
@@ -203,41 +255,59 @@ function setSignup(on) {
 }
 
 function showLogin(message = "") {
+  session++;
+  $("switch").disabled = false;
   token = null;
-  $("messages").replaceChildren();
-  $("doc-result").replaceChildren();
-  $("doc-list").replaceChildren();
-  $("ask-form").reset();
-  $("doc-form").reset();
-  $("who").textContent = TAGLINE;
-  $("app").hidden = $("logout").hidden = true;
+  $("document").close();
+  setMenu(false);
+  for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial"]) {
+    $(id).replaceChildren();
+  }
+  for (const form of document.forms) {
+    form.reset();
+    form.querySelector("button").disabled = false;
+  }
+  $("app").hidden = true;
   $("login").hidden = false;
   setSignup(false);
   $("login-error").textContent = message;
+  $("login-form").elements.username.focus();
 }
 
 async function showApp() {
   const { sub, level } = readPayload(token);
-  $("who").textContent = `${sub} · ${LEVEL_NAMES[level]} 등급`;
+  $("who").textContent = sub;
+  $("initial").textContent = sub[0].toUpperCase();
+  $("level").textContent = LEVEL_NAMES[level];
   $("login-form").reset();
   $("login").hidden = true;
-  $("app").hidden = $("logout").hidden = false;
-  showTab("chat");
-  const loadedWith = token;
-  const [{ status, data }, documents] = await Promise.all([api("/history"), api("/documents")]);
-  if (token !== loadedWith) return;
-  if (documents.status === 200) showDocumentList(documents.data);
-  if (status === 200 && data.length > 0) {
-    for (const message of data) {
-      addBubble(message.question, "mine");
-      addSources(addBubble(message.answer), message.sources);
+  $("app").hidden = false;
+  $("ask-form").elements.question.disabled = true;
+
+  const started = session;
+  try {
+    const [history, documents] = await Promise.all([api("/history"), api("/documents")]);
+    if (started !== session) return;
+    if (history.status === 401 || documents.status === 401) return showLogin(EXPIRED);
+    if (history.status !== 200 || documents.status !== 200) return showLogin(OFFLINE);
+    showDocumentList(documents.data);
+    for (const message of history.data) {
+      // SQLite 시각은 UTC입니다. Z를 붙여 읽은 뒤 기기의 현지 시각으로 표시합니다.
+      const date = new Date(message.created_at.replace(" ", "T") + "Z");
+      addMessage(message.question, true, date);
+      addSources(addMessage(message.answer, false, date), message.sources);
     }
-    add($("messages"), "p", "여기까지 지난 대화입니다", "muted divider");
+    if (history.data.length) add($("stream"), "p", "여기까지 지난 대화입니다", "muted divider");
+  } catch {
+    if (started === session) showLogin(OFFLINE);
+    return;
   }
-  addBubble(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
-  const chips = add($("messages"), "div", "", "chips");
+  const welcome = addMessage(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
+  const chips = add(welcome, "div", "", "chips");
+  $("ask-form").elements.question.disabled = false;
   for (const example of EXAMPLES) {
     add(chips, "button", example, "chip").addEventListener("click", () => {
+      if ($("ask-form").querySelector("button").disabled) return;
       $("ask-form").elements.question.value = example;
       $("ask-form").requestSubmit();
     });
@@ -249,6 +319,7 @@ onSubmit("login-form", async (form) => {
   const error = $("login-error");
   error.textContent = "";
   const account = Object.fromEntries(form);
+  $("switch").disabled = true;
   try {
     if (signingUp) {
       const { status } = await api("/signup", account);
@@ -266,16 +337,27 @@ onSubmit("login-form", async (form) => {
     await showApp();
   } catch {
     error.textContent = OFFLINE;
+  } finally {
+    $("switch").disabled = false;
   }
 });
 
 // --- 대화 ---
 
-function addBubble(text, className = "") {
-  const bubble = add($("messages"), "div", "", `bubble ${className}`);
-  add(bubble, "p", text, "text");
-  bubble.scrollIntoView({ block: "nearest" });
-  return bubble;
+function addMessage(text, mine = false, date = new Date()) {
+  const row = add($("stream"), "article", "", mine ? "mine" : "");
+  if (mine) add(row, "span", $("initial").textContent, "avatar").setAttribute("aria-hidden", "true");
+  else row.append(document.querySelector(".brand .avatar").cloneNode(true));
+  const body = add(row, "div", "", "grow");
+  const line = add(body, "div", "", "row");
+  add(line, "strong", mine ? $("who").textContent : "문서 도우미");
+  add(line, "span", mine ? $("level").textContent : "BOT", "badge");
+  const time = add(line, "time", date.toLocaleTimeString("ko-KR", { hour:"numeric", minute:"2-digit" }));
+  time.title = date.toLocaleString("ko-KR");
+  if (date.toDateString() !== new Date().toDateString()) time.textContent = time.title;
+  add(body, "p", text, "text");
+  row.scrollIntoView({ block:"nearest" });
+  return body;
 }
 
 function addSources(bubble, sources) {
@@ -286,14 +368,15 @@ function addSources(bubble, sources) {
 }
 
 onSubmit("ask-form", async (form) => {
-  const askedWith = token;
-  addBubble(form.get("question"), "mine");
+  const askedWith = session;
+  addMessage(form.get("question"), true);
   $("ask-form").reset();
-  const reply = addBubble("답변을 쓰고 있어요…");
+  $("ask-form").elements.question.focus();
+  const reply = addMessage("답변을 쓰고 있어요…");
   const text = reply.querySelector("p");
   try {
     const { status, data } = await api("/query", { question: form.get("question") });
-    if (token !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
+    if (session !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
     if (status === 401) return showLogin(EXPIRED);
     text.textContent = status === 200 ? data.answer : "질문을 처리하지 못했습니다.";
     if (status === 200) {
@@ -302,6 +385,7 @@ onSubmit("ask-form", async (form) => {
       addSources(reply, data.sources);
     }
   } catch {
+    if (session !== askedWith) return;
     text.textContent = OFFLINE;
   }
   reply.scrollIntoView({ block: "nearest" });
@@ -310,9 +394,13 @@ onSubmit("ask-form", async (form) => {
 // --- 문서 ---
 
 function showDocumentList(documents) {
-  $("doc-count").textContent = `내가 볼 수 있는 문서 ${documents.length}개`;
   for (const { doc_id, title } of documents) {
-    add($("doc-list"), "button", title, "chip").addEventListener("click", () => {
+    const button = add($("doc-list"), "button", title, "row");
+    const icon = $("topic").cloneNode(true);
+    icon.removeAttribute("id");
+    icon.querySelector("use").setAttribute("href", "#file");
+    button.prepend(icon);
+    button.addEventListener("click", () => {
       $("doc-form").elements.doc_id.value = doc_id;
       $("doc-form").requestSubmit();
     });
@@ -320,40 +408,60 @@ function showDocumentList(documents) {
 }
 
 onSubmit("doc-form", async (form) => {
-  const askedWith = token;
+  const started = session;
+  const id = form.get("doc_id").trim();
   const result = $("doc-result");
+  const missing = "문서를 찾을 수 없습니다. (404)";
+  $("doc-id").textContent = "";
+  result.textContent = "문서를 불러오는 중…";
+  $("document").showModal();
+  $("document").scrollTop = 0;
   try {
-    const { status, data } = await api(`/documents/${encodeURIComponent(form.get("doc_id").trim())}`);
-    if (token !== askedWith) return;
-    if (status === 401) return showLogin(EXPIRED);
-    result.replaceChildren();
-    // 화면도 "권한이 없습니다"라고 추측해 말하지 않습니다. 서버가 알려준 것은 404뿐입니다.
-    if (status === 200) {
-      add(result, "h2", data.title);
-      addChunks(result, data.chunks);
+    // 빈 경로나 상대 경로로 다른 API를 호출하지 않습니다.
+    if (!id || id === "." || id === "..") {
+      result.textContent = missing;
+      return;
     }
-    else add(result, "p", "문서를 찾을 수 없습니다. (404)", "error");
-    result.scrollIntoView({ block: "nearest" });
-  } catch {
+    const { status, data } = await api(`/documents/${encodeURIComponent(id)}`);
+    if (session !== started) return;
+    if (status === 401) return showLogin(EXPIRED);
+    // 열 수 없는 이유를 추측하거나 구분하지 않습니다.
+    if (status !== 200) {
+      result.textContent = missing;
+      return;
+    }
     result.replaceChildren();
-    add(result, "p", OFFLINE, "error");
+    $("doc-id").textContent = data.doc_id;
+    add(result, "h2", data.title);
+    addChunks(result, data.chunks);
+  } catch {
+    if (session === started) result.textContent = missing;
   }
 });
 
-// --- 화면 전환 ---
-
-function showTab(name) {
-  for (const button of document.querySelectorAll("[data-tab]")) {
-    const selected = button.dataset.tab === name;
-    button.setAttribute("aria-pressed", selected);
-    $(button.dataset.tab).hidden = !selected;
-  }
+// 작은 화면에서 메뉴가 열리면 뒤쪽 대화로 키보드 포커스가 넘어가지 않습니다.
+function setMenu(open) {
+  $("app").classList.toggle("open", open);
+  document.querySelector("main").inert = open;
+  $("menu").setAttribute("aria-expanded", open);
+  if (open) $("close-menu").focus();
+  else $("menu").focus();
 }
-for (const button of document.querySelectorAll("[data-tab]")) {
-  button.addEventListener("click", () => showTab(button.dataset.tab));
-}
-$("switch").addEventListener("click", () => setSignup(!signingUp));
-$("logout").addEventListener("click", () => showLogin());
+$("menu").onclick = () => setMenu(true);
+$("close-menu").onclick = $("shade").onclick = () => setMenu(false);
+$("sidebar").onkeydown = (event) => {
+  if (event.key === "Escape") setMenu(false);
+};
+matchMedia("(max-width:700px)").onchange = () => setMenu(false);
+$("channel").onclick = () => {
+  setMenu(false);
+  $("ask-form").elements.question.focus();
+};
+$("switch").onclick = () => {
+  setSignup(!signingUp);
+  $("login-form").elements.username.focus();
+};
+$("logout").onclick = () => showLogin();
 setSignup(false);
 </script>
 </body>
