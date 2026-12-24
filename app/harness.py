@@ -33,9 +33,9 @@ class Result:
 
 
 def run(
-    question: str, level: Level, history: list[Message], api_key: str | None
+    question: str, level: Level, history: list[Message], api_key: str
 ) -> Result:
-    """api_key는 질문한 사람의 Claude 키입니다. 없으면 LLM 없이 근거만 보여줍니다."""
+    """api_key는 질문한 사람의 Claude 키입니다."""
     searched = [question]
     while True:
         # 기준 통과 문서 있음?

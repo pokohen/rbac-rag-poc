@@ -9,7 +9,7 @@ JWT 로그인과 권한 등급별 RAG 문서 조회를 보여주는 **교육용*
 
 ## 실행 방법
 
-Python 3.12~3.14가 필요합니다(검색 모델 라이브러리가 아직 3.15를 지원하지 않습니다). LLM API 키는 없어도 됩니다. 처음 켤 때 검색 모델 약 800MB를 `.models`에 내려받습니다.
+Python 3.12~3.14가 필요합니다(검색 모델 라이브러리가 아직 3.15를 지원하지 않습니다). 질문하려면 각자 자기 Claude API 키가 필요합니다. 키 없이도 로그인, 문서 조회, 404 비교, 테스트는 됩니다. 처음 켤 때 검색 모델 약 800MB를 `.models`에 내려받습니다.
 
 ```bash
 python3.13 -m venv .venv   # 3.12나 3.14도 됩니다
@@ -22,11 +22,11 @@ echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))')" > 
 uvicorn app.main:app --env-file .env
 ```
 
-### (선택) 내 Claude API 키로 답변 만들기
+### 내 Claude API 키 등록하기
 
-로그인한 뒤 각자 자기 Claude API 키를 등록하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 요금은 **질문한 사람의 키**로만 나갑니다. 서버 주인의 키를 함께 쓰는 기능은 일부러 넣지 않았습니다.
+로그인한 뒤 각자 자기 Claude API 키를 등록해야 질문할 수 있습니다. 찾은 근거를 Claude가 읽고 답변을 씁니다. 요금은 **질문한 사람의 키**로만 나갑니다. 서버 주인의 키를 함께 쓰는 기능은 일부러 넣지 않았습니다.
 
-응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답, `none`이면 답을 찾지 못한 것입니다. 키를 등록하지 않았거나 호출이 실패하면 자동으로 `sources` 방식이 되고, 질문 다시 쓰기는 건너뜁니다.
+응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답, `none`이면 답을 찾지 못한 것입니다. 키를 등록하지 않고 질문하면 403과 함께 키가 필요하다고 알려줍니다. 등록한 키로 호출이 실패하면 `sources` 방식이 되고, 질문 다시 쓰기는 건너뜁니다.
 
 - 키는 [Claude Console](https://platform.claude.com/settings/keys)에서 만듭니다. claude.ai 구독과는 별개이고, 쓴 만큼 요금이 나옵니다. 지출 한도를 걸어 둔 전용 키를 권합니다.
 - 키는 암호화해 `app.db`에 저장하고, 등록한 뒤에는 끝 네 글자만 보여줍니다. 다만 서버를 관리하는 사람은 `.env`의 `JWT_SECRET`으로 풀 수 있으니, **믿을 수 있는 서버에만 등록하세요.**
@@ -86,7 +86,10 @@ TOKEN=$(curl -s localhost:8000/login -H 'Content-Type: application/json' \
   -d '{"username":"staff","password":"demo-staff-pw"}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 
-# 2. 질문하기: 일반 등급은 근거가 1개
+# 2. 내 Claude 키를 등록하고 질문하기 (등록 전에는 403)
+read -rs CLAUDE_KEY   # 키를 붙여 넣고 Enter (화면에 보이지 않습니다)
+curl -s -X PUT localhost:8000/api-key -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"api_key\":\"$CLAUDE_KEY\"}"
 curl -s localhost:8000/query -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"question":"성과급 지급 기준이 뭐야?"}'
 
@@ -101,7 +104,7 @@ curl -i localhost:8000/documents/no-such-id -H "Authorization: Bearer $TOKEN"
 curl -i localhost:8000/documents/reorg-plan
 ```
 
-1번을 `lead`나 `exec` 계정으로 바꿔 다시 해 보세요. 같은 질문인데 근거가 2개, 3개로 늘어나고, `exec`는 `reorg-plan`도 볼 수 있습니다.
+1번을 `lead`나 `exec` 계정으로 바꿔 다시 해 보세요. 키는 계정마다 따로 등록해야 합니다. 같은 질문인데 팀장용, 임원용 근거가 더해지고, `exec`는 `reorg-plan`도 볼 수 있습니다.
 
 ## JWT를 왜 쓸까?
 
@@ -130,7 +133,7 @@ JWT는 서버가 **서명한 출입증**입니다.
 | 코드 | 뜻 | 이 예제에서 |
 |---|---|---|
 | 401 | 누구인지 확인되지 않음 | 로그인 실패, 토큰 없음·위조·만료 |
-| 403 | 누구인지는 알지만 허용되지 않음 | 쓰지 않음 |
+| 403 | 누구인지는 알지만 허용되지 않음 | Claude 키를 등록하지 않고 질문함 |
 | 404 | 그런 것은 없음 | 없는 문서, **그리고 권한 없는 문서** |
 
 ### 왜 403이 아니라 404일까?
@@ -142,7 +145,7 @@ JWT는 서버가 **서명한 출입증**입니다.
 
 상태코드만 같고 본문이 "권한이 없습니다"라면 소용이 없으므로 **본문까지 똑같아야** 합니다. 테스트에서도 본문을 바이트 단위로 비교합니다.
 
-대신 단점도 있습니다. 정당한 사용자가 권한을 신청해야 하는 상황인지 알기 어렵고, 원인을 찾기도 힘듭니다. 존재 자체가 비밀이 아니라면(예: 누구나 아는 관리자 메뉴) 403이 더 친절합니다.
+대신 단점도 있습니다. 정당한 사용자가 권한을 신청해야 하는 상황인지 알기 어렵고, 원인을 찾기도 힘듭니다. 존재 자체가 비밀이 아니라면 403으로 이유를 알려주는 편이 친절합니다. 이 예제에서도 Claude 키 없이 질문하면 403을 줍니다. 숨길 것이 없고, 키를 등록하면 된다는 것을 알아야 하기 때문입니다.
 
 ## RAG에서 권한 지키기: 먼저 거르고, 그다음 찾기
 

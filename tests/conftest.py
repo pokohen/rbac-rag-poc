@@ -2,6 +2,8 @@ import os
 import secrets
 import tempfile
 
+import anthropic
+import httpx2
 import pytest
 
 # app을 import하기 전에 테스트용 비밀키를 실행할 때마다 새로 만듭니다.
@@ -21,10 +23,18 @@ def demo_accounts():
 
 @pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
-    """테스트가 실제 API를 불러 요금이 나오는 일이 없도록 막습니다."""
-    from app import llm
+    """모두가 키를 등록했다고 치고, Claude에는 연결되지 않는 상태로 만듭니다.
 
-    monkeypatch.setattr(llm, "new_client", lambda _: pytest.fail("실제 API를 부르려고 했습니다"))
+    실제 API를 불러 요금이 나오는 일이 없고, 답변은 근거를 이어 붙인 것이 됩니다.
+    """
+    from app import llm, main
+
+    def offline(_):
+        request = httpx2.Request("POST", "https://example.invalid")
+        raise anthropic.APIConnectionError(request=request)
+
+    monkeypatch.setattr(main, "load_key", lambda _: "sk-ant-fake")
+    monkeypatch.setattr(llm, "new_client", offline)
 
 
 @pytest.fixture(autouse=True)

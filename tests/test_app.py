@@ -272,9 +272,8 @@ def test_mixed_document_shows_only_visible_chunks():
 
 
 def use_fake_claude(monkeypatch, create):
-    """모두가 키를 등록했다고 치고, Claude 대신 create 함수가 답하게 합니다."""
+    """Claude 대신 create 함수가 답하게 합니다."""
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
-    monkeypatch.setattr(main, "load_key", lambda _: "sk-ant-fake")
     monkeypatch.setattr(llm, "new_client", lambda _: nullcontext(fake))
 
 
@@ -284,10 +283,14 @@ def claude_reply(text, stop_reason="end_turn"):
     )
 
 
-def test_without_api_key_answer_is_the_sources():
-    data = ask("staff").json()
-    assert data["answered_by"] == "sources"
-    assert data["answer"] == data["sources"][0]["text"]
+def test_without_api_key_asks_to_register_one(monkeypatch):
+    monkeypatch.setattr(main, "load_key", load_key)
+    monkeypatch.setattr(harness, "run", lambda *_: pytest.fail("키가 없으면 검색하지 않습니다"))
+    new_user("no_key")
+    headers = login_new("no_key")
+    response = client.post("/query", json={"question": QUESTION}, headers=headers)
+    assert (response.status_code, response.json()) == (403, {"detail": "Claude API key required"})
+    assert client.get("/history", headers=headers).json() == []
 
 
 @pytest.mark.parametrize("username", LEVELS)
@@ -466,6 +469,7 @@ def test_each_question_uses_only_the_askers_key(monkeypatch):
 
     monkeypatch.setattr(llm, "key_works", lambda _: True)
     monkeypatch.setattr(llm, "new_client", new_client)
+    monkeypatch.setattr(main, "load_key", load_key)
     # 서버 주인의 키가 환경 변수에 있어도 다른 사람의 질문에 쓰이지 않습니다.
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-owner")
     for name in ("key_a", "key_b", "key_none"):
@@ -473,16 +477,17 @@ def test_each_question_uses_only_the_askers_key(monkeypatch):
     assert put_key(login_new("key_a"), "sk-ant-aaaa1111").status_code == 200
     assert put_key(login_new("key_b"), "sk-ant-bbbb2222").status_code == 200
 
-    answered_by = {}
+    statuses = {}
     for name in ("key_a", "key_b", "key_none"):
         response = client.post("/query", json={"question": QUESTION}, headers=login_new(name))
-        answered_by[name] = response.json()["answered_by"]
+        statuses[name] = response.status_code
     assert used == ["sk-ant-aaaa1111", "sk-ant-bbbb2222"]
-    assert answered_by == {"key_a": "llm", "key_b": "llm", "key_none": "sources"}
+    assert statuses == {"key_a": 200, "key_b": 200, "key_none": 403}
 
 
 def test_key_is_encrypted_and_never_returned(monkeypatch):
     monkeypatch.setattr(llm, "key_works", lambda _: True)
+    monkeypatch.setattr(main, "load_key", load_key)
     new_user("key_owner")
     headers = login_new("key_owner")
     secret = "sk-ant-very-secret-9876"

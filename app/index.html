@@ -189,7 +189,7 @@
     </section>
     <div id="chat">
     <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div id="stream"></div></div>
-    <button id="key-note" class="muted" hidden>키를 등록하면 Claude가 답을 써 줍니다 ↗</button>
+    <button id="key-note" class="muted" hidden>질문하려면 내 Claude 키를 등록하세요 ↗</button>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
       <input name="question" maxlength="500" placeholder="대화에 메시지 보내기" aria-label="질문" autocomplete="off" required>
@@ -337,11 +337,12 @@ async function showApp() {
   $("app").hidden = false;
   $("ask-form").elements.question.disabled = true;
 
-  updateKey("GET");
   loadRoom();
   const started = session;
   try {
-    const [history, documents] = await Promise.all([api("/history"), api("/documents")]);
+    const [history, documents] = await Promise.all([
+      api("/history"), api("/documents"), updateKey("GET"),
+    ]);
     if (started !== session) return;
     if (history.status === 401 || documents.status === 401) return showLogin(EXPIRED);
     if (history.status !== 200 || documents.status !== 200) return showLogin(OFFLINE);
@@ -368,6 +369,7 @@ async function showApp() {
     });
   }
   chips.scrollIntoView({ block: "nearest" });
+  if (!registered) askForKey();
 }
 
 onSubmit("login-form", async (form) => {
@@ -422,7 +424,15 @@ function addSources(bubble, sources) {
   addChunks(details, sources);
 }
 
+function askForKey() {
+  const reply = addMessage("질문하려면 먼저 내 Claude API 키를 등록해 주세요. 요금은 등록한 내 키로만 나갑니다.");
+  const chips = add(reply, "div", "", "chips");
+  add(chips, "button", "Claude 키 등록하기", "chip").onclick = () => $("key-dialog").showModal();
+  chips.scrollIntoView({ block: "nearest" });
+}
+
 onSubmit("ask-form", async (form) => {
+  if (!registered) return askForKey(); // 쓰던 질문은 입력창에 그대로 둡니다.
   const askedWith = session;
   addMessage(form.get("question"), true);
   $("ask-form").reset();
@@ -433,6 +443,11 @@ onSubmit("ask-form", async (form) => {
     const { status, data } = await api("/query", { question: form.get("question") });
     if (session !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
     if (status === 401) return showLogin(EXPIRED);
+    if (status === 403) { // 다른 창에서 키를 지운 경우
+      reply.closest("article").remove();
+      updateKey("GET");
+      return askForKey();
+    }
     text.textContent = status === 200 ? data.answer : "질문을 처리하지 못했습니다.";
     if (status === 200) {
       if (registered && data.answered_by === "sources") {
