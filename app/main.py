@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app import harness, llm, models
 from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
-from app.history import recent_messages, save_message
+from app.history import delete_messages, recent_messages, save_message
 from app.keys import delete_key, load_key, save_key
 from app.limits import limit_attempts
 from app.search import chunk_vector, visible_chunks
@@ -156,6 +156,12 @@ def get_history(user: User = Depends(current_user)):
         }
         for m in recent_messages(user, HISTORY_SHOWN)
     ]
+
+
+@app.delete("/history", status_code=204)
+def delete_history(user: User = Depends(current_user)):
+    """내 기록만 지웁니다. 누구 것을 지울지는 요청이 아니라 토큰에서만 정해집니다."""
+    delete_messages(user)
 
 
 @app.get("/documents")

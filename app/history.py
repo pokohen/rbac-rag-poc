@@ -38,3 +38,9 @@ def recent_messages(user: User, limit: int) -> list[Message]:
             (user.username, int(user.level), limit),
         ).fetchall()
     return [Message(q, a, json.loads(ids), at) for q, a, ids, at in reversed(rows)]
+
+
+def delete_messages(user: User) -> None:
+    """내 기록을 모두 지웁니다. 등급이 내려가 지금은 보이지 않는 기록도 함께 지웁니다."""
+    with connect() as db:
+        db.execute("DELETE FROM messages WHERE username = ?", (user.username,))

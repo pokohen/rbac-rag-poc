@@ -429,6 +429,27 @@ def test_history_is_saved_per_user():
     assert client.get("/history").status_code == 401
 
 
+def test_delete_history_removes_only_mine():
+    new_user("cleaner"), new_user("keeper")
+    mine, other = login_new("cleaner"), login_new("keeper")
+    for headers in (mine, other):
+        client.post("/query", json={"question": QUESTION}, headers=headers)
+    assert client.delete("/history").status_code == 401
+    assert client.delete("/history", headers=mine).status_code == 204
+    assert client.get("/history", headers=mine).json() == []
+    assert len(client.get("/history", headers=other).json()) == 1
+
+
+def test_delete_history_includes_hidden_higher_level_messages():
+    new_user("former_exec")
+    set_level("former_exec", Level.EXEC)
+    client.post("/query", json={"question": QUESTION}, headers=login_new("former_exec"))
+    set_level("former_exec", Level.STAFF)
+    assert client.delete("/history", headers=login_new("former_exec")).status_code == 204
+    set_level("former_exec", Level.EXEC)
+    assert client.get("/history", headers=login_new("former_exec")).json() == []
+
+
 def test_demoted_user_loses_higher_level_history(monkeypatch):
     new_user("demoted")
     set_level("demoted", Level.EXEC)
