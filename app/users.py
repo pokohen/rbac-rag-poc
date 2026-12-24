@@ -54,7 +54,7 @@ def check_password(username: str, password: str) -> User | None:
 
 
 def set_level(username: str, level: Level) -> bool:
-    """등급을 바꿉니다. 없는 아이디면 False. HTTP API로는 부를 수 없습니다."""
+    """등급을 바꿉니다. 없는 아이디면 False. 터미널 명령과 관리자의 비밀 방에서만 부릅니다."""
     with connect() as db:
         cursor = db.execute(
             "UPDATE users SET level = ? WHERE username = ?", (int(level), username)
@@ -66,3 +66,25 @@ def list_users() -> list[User]:
     with connect() as db:
         rows = db.execute("SELECT username, level FROM users ORDER BY username").fetchall()
     return [User(username, Level(level)) for username, level in rows]
+
+
+def add_admin(username: str) -> bool:
+    """관리자로 지정합니다. 없는 아이디면 False. 터미널에서만 할 수 있습니다."""
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT OR REPLACE INTO admins SELECT username FROM users WHERE username = ?",
+            (username,),
+        )
+    return cursor.rowcount == 1
+
+
+def remove_admin(username: str) -> bool:
+    with connect() as db:
+        cursor = db.execute("DELETE FROM admins WHERE username = ?", (username,))
+    return cursor.rowcount == 1
+
+
+def is_admin(username: str) -> bool:
+    with connect() as db:
+        row = db.execute("SELECT 1 FROM admins WHERE username = ?", (username,)).fetchone()
+    return row is not None

@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     level         INTEGER NOT NULL CHECK (level IN (1, 2, 3))
 );
+CREATE TABLE IF NOT EXISTS admins (
+    username TEXT PRIMARY KEY REFERENCES users (username)
+);
 CREATE TABLE IF NOT EXISTS messages (
     id         INTEGER PRIMARY KEY,
     username   TEXT NOT NULL REFERENCES users (username),

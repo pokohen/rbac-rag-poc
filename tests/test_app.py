@@ -19,7 +19,7 @@ from app.documents import CHUNKS, TITLES
 from app.keys import load_key
 from app.main import app
 from app.search import bm25_search, rrf
-from app.users import Level, set_level
+from app.users import Level, add_admin, remove_admin, set_level
 
 client = TestClient(app)
 
@@ -511,3 +511,45 @@ def test_rejected_key_is_not_saved(monkeypatch):
     monkeypatch.setattr(llm, "key_works", offline)
     assert put_key(headers, "sk-ant-unknown").status_code == 503
     assert load_key("key_wrong") is None
+
+
+# --- 비밀 방 (관리자의 등급 변경) ---
+
+
+def change_level(headers, username, level):
+    return client.put(f"/admin/users/{username}/level", json={"level": level}, headers=headers)
+
+
+def test_admin_can_change_levels():
+    for name in ("boss", "member"):
+        new_user(name)
+    assert add_admin("boss")
+    headers = login_new("boss")
+    users = {u["username"]: u["level"] for u in client.get("/admin/users", headers=headers).json()}
+    assert users["member"] == 1
+    assert change_level(headers, "member", 3).status_code == 200
+    assert level_after_login("member") == Level.EXEC
+    assert change_level(headers, "member", 4).status_code == 422
+    assert change_level(headers, "nobody", 3).status_code == 404
+
+
+def test_room_looks_missing_to_everyone_else():
+    # 이름이 master여도, 등급이 임원이어도 관리자로 지정되지 않았으면 들어갈 수 없습니다.
+    new_user("master")
+    missing = client.get("/no-such-page")
+    for headers in (login_new("master"), auth(login("exec")), auth(login("staff"))):
+        for response in (client.get("/admin/users", headers=headers), change_level(headers, "staff", 3)):
+            assert response.status_code == missing.status_code == 404
+            assert response.content == missing.content
+    assert level_after_login("staff", "demo-staff-pw") == Level.STAFF
+    assert client.get("/admin/users").status_code == 401
+    assert "/admin" not in client.get("/openapi.json").text
+
+
+def test_removed_admin_is_blocked_immediately():
+    new_user("former")
+    add_admin("former")
+    headers = login_new("former")
+    assert client.get("/admin/users", headers=headers).status_code == 200
+    remove_admin("former")
+    assert client.get("/admin/users", headers=headers).status_code == 404

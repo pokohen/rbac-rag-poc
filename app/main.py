@@ -14,7 +14,15 @@ from app.documents import CHUNKS, TITLES, Chunk
 from app.history import recent_messages, save_message
 from app.keys import delete_key, load_key, save_key
 from app.search import chunk_vector, visible_chunks
-from app.users import User, check_password, create_user
+from app.users import (
+    Level,
+    User,
+    check_password,
+    create_user,
+    is_admin,
+    list_users,
+    set_level,
+)
 
 HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
 HISTORY_FOR_REWRITE = 5  # 질문을 다시 쓸 때 참고할 지난 대화 수
@@ -49,6 +57,10 @@ class QueryRequest(BaseModel):
 
 class ApiKeyRequest(BaseModel):
     api_key: str = Field(min_length=1, max_length=300)
+
+
+class LevelRequest(BaseModel):
+    level: Level
 
 
 def to_json(chunk: Chunk) -> dict:
@@ -160,3 +172,30 @@ def get_chunk(chunk_id: str, user: User = Depends(current_user)):
         if c.id == chunk_id:
             return to_json(c)
     raise not_found()
+
+
+# --- 비밀 방: 관리자만 쓰는 등급 변경 ---
+
+
+def current_admin(user: User = Depends(current_user)) -> User:
+    """관리자가 아니면 403이 아니라, 없는 주소와 똑같은 404입니다.
+
+    아이디가 'master'인지로 판단하지 않습니다. 그러면 그 이름으로 먼저 가입한 사람이 관리자가 됩니다.
+    강한 권한이라 토큰에 담지 않고 매번 DB에서 확인합니다. 그래서 해제하면 바로 막힙니다.
+    """
+    if not is_admin(user.username):
+        raise not_found()
+    return user
+
+
+@app.get("/admin/users", include_in_schema=False)
+def admin_list_users(_: User = Depends(current_admin)):
+    return [{"username": u.username, "level": u.level} for u in list_users()]
+
+
+@app.put("/admin/users/{username}/level", include_in_schema=False)
+def admin_set_level(username: str, body: LevelRequest, _: User = Depends(current_admin)):
+    """새 등급은 그 사람이 다시 로그인할 때 적용됩니다. (이미 발급한 토큰은 최대 15분 유효)"""
+    if not set_level(username, body.level):
+        raise not_found()
+    return {"username": username, "level": body.level}
