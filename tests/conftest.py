@@ -37,7 +37,8 @@ def fake_models(request, monkeypatch):
 
     def relevance(question, texts):
         wanted = set(search.bigrams(question))
-        return [len(wanted & set(search.bigrams(t))) / max(len(wanted), 1) for t in texts]
+        overlaps = [len(wanted & set(search.bigrams(t))) / max(len(wanted), 1) for t in texts]
+        return [overlap if overlap >= 0.6 else 0.0 for overlap in overlaps]
 
     search.chunk_vector.cache_clear()
     monkeypatch.setattr(models, "embed", embed)

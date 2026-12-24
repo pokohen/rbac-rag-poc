@@ -174,13 +174,13 @@ flowchart TD
 | [app/db.py](app/db.py) | SQLite 연결과 표 |
 | [app/manage.py](app/manage.py) | 등급 변경, 데모 계정 (터미널 전용) |
 | [app/auth.py](app/auth.py) | JWT 발급과 검증 |
-| [app/documents.py](app/documents.py) | 가짜 문서 청크 |
+| [app/documents.py](app/documents.py) | 가짜 문서 14개 (청크 52개) |
 | [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
 | [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
 | [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |
 | [app/harness.py](app/harness.py) | 전체 흐름, 기준 분기, 횟수 제한 |
 | [app/history.py](app/history.py) | 아이디별 대화 기록 |
-| [app/main.py](app/main.py) | API 6개와 화면 연결 |
+| [app/main.py](app/main.py) | API 7개와 화면 연결 |
 | [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 

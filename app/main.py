@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 
 from app import harness, models
 from app.auth import create_token, current_user, unauthorized
-from app.documents import Chunk
+from app.documents import CHUNKS, TITLES, Chunk
 from app.history import recent_messages, save_message
-from app.search import visible_chunks
+from app.search import chunk_vector, visible_chunks
 from app.users import User, check_password, create_user
 
 HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
@@ -20,9 +20,10 @@ HISTORY_FOR_REWRITE = 5  # 질문을 다시 쓸 때 참고할 지난 대화 수
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # 첫 질문이 느리지 않도록, 서버를 켤 때 모델을 미리 불러옵니다.
-    models.embedding_model()
+    # 첫 질문이 느리지 않도록, 서버를 켤 때 모델을 불러오고 문서 벡터를 미리 만듭니다.
     models.rerank_model()
+    for chunk in CHUNKS:
+        chunk_vector(chunk.text)
     yield
 
 
@@ -101,13 +102,20 @@ def get_history(user: User = Depends(current_user)):
     ]
 
 
+@app.get("/documents")
+def list_documents(user: User = Depends(current_user)):
+    """내가 볼 수 있는 문서 목록. 숨긴 문서가 몇 개인지도 알려주지 않습니다."""
+    doc_ids = dict.fromkeys(c.doc_id for c in visible_chunks(user.level))  # 순서대로, 중복 없이
+    return [{"doc_id": doc_id, "title": TITLES[doc_id]} for doc_id in doc_ids]
+
+
 @app.get("/documents/{doc_id}")
 def get_document(doc_id: str, user: User = Depends(current_user)):
     """문서에서 내가 볼 수 있는 청크만 돌려줍니다. 하나도 없으면 없는 문서와 같습니다."""
     chunks = [c for c in visible_chunks(user.level) if c.doc_id == doc_id]
     if not chunks:
         raise not_found()
-    return {"doc_id": doc_id, "chunks": [to_json(c) for c in chunks]}
+    return {"doc_id": doc_id, "title": TITLES[doc_id], "chunks": [to_json(c) for c in chunks]}
 
 
 @app.get("/chunks/{chunk_id}")

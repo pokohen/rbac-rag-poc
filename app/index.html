@@ -49,6 +49,8 @@
   .bubble { max-width: 86%; padding: 7px 11px; background: var(--soft); border-radius: 4px 14px 14px 14px; }
   .bubble.mine { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 14px 4px 14px 14px; }
   .text { white-space: pre-wrap; }
+  #doc-result h2 { font-size: 14px; }
+  #doc-count { font-size: 13px; margin-top: 6px; }
   .divider { align-self: center; margin: 4px 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { padding: 5px 11px; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; font-size: 13px; }
@@ -106,6 +108,8 @@
       <div class="scroll">
         <p class="muted">데모 안내: 임원 전용 문서 reorg-plan과 없는 문서 no-such-id를 차례로 열어 비교해 보세요.</p>
         <div id="doc-result" aria-live="polite"></div>
+        <h2 id="doc-count"></h2>
+        <div class="chips" id="doc-list"></div>
       </div>
       <form class="composer" id="doc-form">
         <input name="doc_id" value="reorg-plan" aria-label="문서 ID" autocomplete="off" required>
@@ -122,7 +126,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
-const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "휴가는 어떻게 신청해?"];
+const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "내년에 몇 명 뽑아?"];
 const TAGLINE = $("who").textContent;
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
 const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
@@ -202,6 +206,7 @@ function showLogin(message = "") {
   token = null;
   $("messages").replaceChildren();
   $("doc-result").replaceChildren();
+  $("doc-list").replaceChildren();
   $("ask-form").reset();
   $("doc-form").reset();
   $("who").textContent = TAGLINE;
@@ -219,8 +224,9 @@ async function showApp() {
   $("app").hidden = $("logout").hidden = false;
   showTab("chat");
   const loadedWith = token;
-  const { status, data } = await api("/history");
+  const [{ status, data }, documents] = await Promise.all([api("/history"), api("/documents")]);
   if (token !== loadedWith) return;
+  if (documents.status === 200) showDocumentList(documents.data);
   if (status === 200 && data.length > 0) {
     for (const message of data) {
       addBubble(message.question, "mine");
@@ -303,6 +309,16 @@ onSubmit("ask-form", async (form) => {
 
 // --- 문서 ---
 
+function showDocumentList(documents) {
+  $("doc-count").textContent = `내가 볼 수 있는 문서 ${documents.length}개`;
+  for (const { doc_id, title } of documents) {
+    add($("doc-list"), "button", title, "chip").addEventListener("click", () => {
+      $("doc-form").elements.doc_id.value = doc_id;
+      $("doc-form").requestSubmit();
+    });
+  }
+}
+
 onSubmit("doc-form", async (form) => {
   const askedWith = token;
   const result = $("doc-result");
@@ -312,8 +328,12 @@ onSubmit("doc-form", async (form) => {
     if (status === 401) return showLogin(EXPIRED);
     result.replaceChildren();
     // 화면도 "권한이 없습니다"라고 추측해 말하지 않습니다. 서버가 알려준 것은 404뿐입니다.
-    if (status === 200) addChunks(result, data.chunks);
+    if (status === 200) {
+      add(result, "h2", data.title);
+      addChunks(result, data.chunks);
+    }
     else add(result, "p", "문서를 찾을 수 없습니다. (404)", "error");
+    result.scrollIntoView({ block: "nearest" });
   } catch {
     result.replaceChildren();
     add(result, "p", OFFLINE, "error");

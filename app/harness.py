@@ -17,9 +17,9 @@ from app.history import Message
 from app.search import search
 from app.users import Level
 
-# 관련도(0~1) 기준. 예시 문서로 재 보니 맞는 질문은 대체로 0.2 이상, 무관한 질문은 0.01 미만이었습니다.
+# 관련도(0~1) 기준. 예시 문서와 질문 38개로 재 보니, 답이 있으면 대체로 0.04 이상이고 무관하면 0.01 미만이었습니다.
 # 문서나 리랭크 모델을 바꾸면 다시 재서 정해야 합니다.
-THRESHOLD = 0.1
+THRESHOLD = 0.03
 MAX_REWRITES = 2
 NOT_FOUND = "답을 찾지 못했습니다."
 

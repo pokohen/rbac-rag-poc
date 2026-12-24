@@ -13,7 +13,7 @@ from app.documents import CHUNKS, Chunk
 from app.users import Level
 
 CANDIDATES = 10  # 검색 방법마다 뽑는 후보 수
-TOP_K = 3  # 답변에 쓰는 최대 근거 수
+TOP_K = 5  # 답변에 쓰는 최대 근거 수
 
 
 def visible_chunks(level: Level) -> list[Chunk]:
