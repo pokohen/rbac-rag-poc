@@ -1,6 +1,7 @@
 import base64
 import json
 import sqlite3
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from types import SimpleNamespace
@@ -11,10 +12,11 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import harness, llm
+from app import harness, llm, main
 from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
 from app.db import DB_PATH
 from app.documents import CHUNKS, TITLES
+from app.keys import load_key
 from app.main import app
 from app.search import bm25_search, rrf
 from app.users import Level, set_level
@@ -212,6 +214,10 @@ def test_bad_token_is_401_everywhere(headers):
     responses = [
         client.post("/query", json={"question": QUESTION}, headers=headers),
         client.get("/documents", headers=headers),
+        client.get("/history", headers=headers),
+        client.get("/api-key", headers=headers),
+        client.put("/api-key", json={"api_key": "x"}, headers=headers),
+        client.delete("/api-key", headers=headers),
         client.get("/documents/bonus-guide", headers=headers),
         client.get("/chunks/bonus-payday", headers=headers),
         client.get("/chunks/no-such-id", headers=headers),
@@ -266,8 +272,10 @@ def test_mixed_document_shows_only_visible_chunks():
 
 
 def use_fake_claude(monkeypatch, create):
+    """모두가 키를 등록했다고 치고, Claude 대신 create 함수가 답하게 합니다."""
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
-    monkeypatch.setattr(llm, "client", fake)
+    monkeypatch.setattr(main, "load_key", lambda _: "sk-ant-fake")
+    monkeypatch.setattr(llm, "new_client", lambda _: nullcontext(fake))
 
 
 def claude_reply(text, stop_reason="end_turn"):
@@ -439,3 +447,67 @@ def test_rewriter_sees_previous_conversation(monkeypatch):
     data = client.post("/query", json={"question": "그건 언제야"}, headers=headers).json()
     assert "사용자: 휴가 신청" in calls["rewrite"][0]
     assert data["searched"][-1] == "휴가 신청 기한"
+
+
+# --- 사용자별 Claude API 키 ---
+
+
+def put_key(headers, api_key):
+    return client.put("/api-key", json={"api_key": api_key}, headers=headers)
+
+
+def test_each_question_uses_only_the_askers_key(monkeypatch):
+    used = []
+
+    def new_client(api_key):
+        used.append(api_key)
+        messages = SimpleNamespace(create=lambda **_: claude_reply("요약"))
+        return nullcontext(SimpleNamespace(beta=SimpleNamespace(messages=messages)))
+
+    monkeypatch.setattr(llm, "key_works", lambda _: True)
+    monkeypatch.setattr(llm, "new_client", new_client)
+    # 서버 주인의 키가 환경 변수에 있어도 다른 사람의 질문에 쓰이지 않습니다.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-owner")
+    for name in ("key_a", "key_b", "key_none"):
+        new_user(name)
+    assert put_key(login_new("key_a"), "sk-ant-aaaa1111").status_code == 200
+    assert put_key(login_new("key_b"), "sk-ant-bbbb2222").status_code == 200
+
+    answered_by = {}
+    for name in ("key_a", "key_b", "key_none"):
+        response = client.post("/query", json={"question": QUESTION}, headers=login_new(name))
+        answered_by[name] = response.json()["answered_by"]
+    assert used == ["sk-ant-aaaa1111", "sk-ant-bbbb2222"]
+    assert answered_by == {"key_a": "llm", "key_b": "llm", "key_none": "sources"}
+
+
+def test_key_is_encrypted_and_never_returned(monkeypatch):
+    monkeypatch.setattr(llm, "key_works", lambda _: True)
+    new_user("key_owner")
+    headers = login_new("key_owner")
+    secret = "sk-ant-very-secret-9876"
+    responses = [put_key(headers, f"  {secret}\n"), client.get("/api-key", headers=headers)]
+    for response in responses:
+        assert response.json() == {"registered": True, "hint": "9876"}
+    with open(DB_PATH, "rb") as file:
+        assert secret.encode() not in file.read()
+    assert load_key("key_owner") == secret
+
+    client.delete("/api-key", headers=headers)
+    assert client.get("/api-key", headers=headers).json() == {"registered": False, "hint": None}
+    assert load_key("key_owner") is None
+
+
+def test_rejected_key_is_not_saved(monkeypatch):
+    new_user("key_wrong")
+    headers = login_new("key_wrong")
+    monkeypatch.setattr(llm, "key_works", lambda _: False)
+    assert put_key(headers, "sk-ant-wrong").status_code == 400
+    assert put_key(headers, "한글키").status_code == 400
+
+    def offline(_):
+        raise anthropic.APIConnectionError(request=httpx2.Request("GET", "https://example.invalid"))
+
+    monkeypatch.setattr(llm, "key_works", offline)
+    assert put_key(headers, "sk-ant-unknown").status_code == 503
+    assert load_key("key_wrong") is None

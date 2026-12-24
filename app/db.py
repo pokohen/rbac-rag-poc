@@ -1,4 +1,4 @@
-"""SQLite 연결. 계정과 대화 기록을 app.db 파일 하나에 저장합니다."""
+"""SQLite 연결. 계정, 대화 기록, 암호화한 API 키를 app.db 파일 하나에 저장합니다."""
 
 import os
 import sqlite3
@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS messages (
     answer     TEXT NOT NULL,
     chunk_ids  TEXT NOT NULL,     -- 근거 청크 ID 목록(JSON)
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS api_keys (
+    username  TEXT PRIMARY KEY REFERENCES users (username),
+    encrypted BLOB NOT NULL     -- 암호화한 Claude API 키
 );
 """
 

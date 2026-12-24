@@ -22,11 +22,17 @@ echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))')" > 
 uvicorn app.main:app --env-file .env
 ```
 
-### (선택) Claude로 답변 만들기
+### (선택) 내 Claude API 키로 답변 만들기
 
-`.env`에 `ANTHROPIC_API_KEY=...`를 추가하고 서버를 다시 시작하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답, `none`이면 답을 찾지 못한 것입니다. 키가 없거나 호출이 실패하면 자동으로 `sources` 방식이 되고, 질문 다시 쓰기는 건너뜁니다.
+로그인한 뒤 각자 자기 Claude API 키를 등록하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 요금은 **질문한 사람의 키**로만 나갑니다. 서버 주인의 키를 함께 쓰는 기능은 일부러 넣지 않았습니다.
 
-키를 넣으면 질문과 찾은 근거, 그리고 질문을 다시 쓸 때는 최근 대화 5개가 Anthropic API로 전송되고 사용 요금이 나옵니다. 테스트는 키가 있어도 실제 API를 부르지 않습니다.
+응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답, `none`이면 답을 찾지 못한 것입니다. 키를 등록하지 않았거나 호출이 실패하면 자동으로 `sources` 방식이 되고, 질문 다시 쓰기는 건너뜁니다.
+
+- 키는 [Claude Console](https://platform.claude.com/settings/keys)에서 만듭니다. claude.ai 구독과는 별개이고, 쓴 만큼 요금이 나옵니다. 지출 한도를 걸어 둔 전용 키를 권합니다.
+- 키는 암호화해 `app.db`에 저장하고, 등록한 뒤에는 끝 네 글자만 보여줍니다. 다만 서버를 관리하는 사람은 `.env`의 `JWT_SECRET`으로 풀 수 있으니, **믿을 수 있는 서버에만 등록하세요.**
+- `JWT_SECRET`을 바꾸면 저장된 키를 풀 수 없어 다시 등록해야 합니다.
+- 질문과 찾은 근거, 그리고 질문을 다시 쓸 때는 최근 대화 5개가 Anthropic API로 전송됩니다. 테스트는 실제 API를 부르지 않습니다.
+- 다른 컴퓨터에서 접속하게 하려면 반드시 HTTPS를 쓰세요. HTTP로는 비밀번호와 키가 그대로 노출됩니다.
 
 ### 둘러보기
 
@@ -178,9 +184,10 @@ flowchart TD
 | [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
 | [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
 | [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |
+| [app/keys.py](app/keys.py) | 사용자별 API 키 암호화 저장 |
 | [app/harness.py](app/harness.py) | 전체 흐름, 기준 분기, 횟수 제한 |
 | [app/history.py](app/history.py) | 아이디별 대화 기록 |
-| [app/main.py](app/main.py) | API 7개와 화면 연결 |
+| [app/main.py](app/main.py) | API와 화면 연결 |
 | [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 

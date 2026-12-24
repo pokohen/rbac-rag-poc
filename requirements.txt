@@ -3,6 +3,7 @@ uvicorn==0.58.0
 python-dotenv==1.2.4
 PyJWT==2.15.1
 argon2-cffi==25.1.0
+cryptography==51.0.1
 anthropic==2.25.0
 fastembed==0.10.0
 
