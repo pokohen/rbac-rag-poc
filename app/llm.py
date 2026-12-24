@@ -46,7 +46,7 @@ def key_works(api_key: str) -> bool:
 
 
 def write_answer(
-    api_key: str | None, question: str, searched: str, chunks: list[Chunk]
+    api_key: str, question: str, searched: str, chunks: list[Chunk]
 ) -> str | None:
     """프롬프트: 답변 규칙 / 컨텍스트: 문서 + 질문"""
     sources = "\n".join(chunk.text for chunk in chunks)
@@ -57,7 +57,7 @@ def write_answer(
 
 
 def rewrite_question(
-    api_key: str | None, question: str, tried: list[str], history: list[Message]
+    api_key: str, question: str, tried: list[str], history: list[Message]
 ) -> str | None:
     """프롬프트: 재작성 규칙 / 컨텍스트: 대화 + 질문"""
     conversation = "\n".join(f"사용자: {m.question}\n도우미: {m.answer}" for m in history)
@@ -69,10 +69,8 @@ def rewrite_question(
     )
 
 
-def ask_claude(api_key: str | None, rules: str, context: str) -> str | None:
-    """키가 없거나 실패하면 None. 자세한 원인은 사용자에게 보이지 않고 서버 로그에만 남깁니다."""
-    if api_key is None:
-        return None
+def ask_claude(api_key: str, rules: str, context: str) -> str | None:
+    """실패하면 None. 자세한 원인은 사용자에게 보이지 않고 서버 로그에만 남깁니다."""
     try:
         with new_client(api_key) as client:
             response = client.beta.messages.create(

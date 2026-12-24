@@ -94,10 +94,12 @@ def login(body: LoginRequest):
 
 @app.post("/query")
 def query(body: QueryRequest, user: User = Depends(current_user)):
+    api_key = load_key(user.username)
+    if api_key is None:
+        # 여기서는 404가 아니라 403으로 이유를 알려줍니다. 숨길 것이 없고, 무엇을 해야 하는지 알아야 합니다.
+        raise HTTPException(403, "Claude API key required")
     history = recent_messages(user, HISTORY_FOR_REWRITE)
-    result = harness.run(
-        body.question, user.level, history, load_key(user.username)
-    )
+    result = harness.run(body.question, user.level, history, api_key)
     save_message(user, body.question, result.answer, [c.id for c in result.chunks])
     return {
         "answer": result.answer,
