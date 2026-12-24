@@ -3,8 +3,9 @@
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.answer import write_answer
 from app.auth import check_password, create_token, current_level, unauthorized
-from app.search import search, visible_chunks, write_answer
+from app.search import search, visible_chunks
 from app.users import Level
 
 app = FastAPI(title="RBAC RAG PoC (교육용)")
@@ -35,8 +36,10 @@ def login(body: LoginRequest):
 @app.post("/query")
 def query(body: QueryRequest, level: Level = Depends(current_level)):
     chunks = search(body.question, level)
+    answer, answered_by = write_answer(body.question, chunks)
     return {
-        "answer": write_answer(chunks),
+        "answer": answer,
+        "answered_by": answered_by,
         "sources": [{"chunk_id": c.id, "doc_id": c.doc_id, "text": c.text} for c in chunks],
     }
 

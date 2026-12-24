@@ -28,14 +28,3 @@ def search(question: str, level: Level, top_k: int = 3) -> list[Chunk]:
     matched = [(score, c) for score, c in scored if score > 0]
     matched.sort(key=lambda pair: pair[0], reverse=True)
     return [c for _, c in matched[:top_k]]
-
-
-def write_answer(chunks: list[Chunk]) -> str:
-    """LLM 자리. API 키 없이 돌아가도록 찾은 근거를 그대로 이어 붙입니다.
-
-    LLM으로 바꾸더라도 받는 것은 이미 권한이 확인된 청크뿐이므로,
-    프롬프트를 어떻게 조작해도 LLM이 모르는 상위 문서는 새어 나올 수 없습니다.
-    """
-    if not chunks:
-        return "관련 내용을 찾지 못했습니다."
-    return "\n".join(chunk.text for chunk in chunks)

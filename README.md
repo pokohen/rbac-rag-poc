@@ -9,7 +9,7 @@ JWT 로그인과 권한 등급별 RAG 문서 조회를 보여주는 **교육용*
 
 ## 실행 방법
 
-Python 3.10 이상이 필요합니다. LLM API 키는 필요 없습니다.
+Python 3.10 이상이 필요합니다. LLM API 키는 없어도 됩니다.
 
 ```bash
 python3 -m venv .venv
@@ -21,6 +21,14 @@ echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))')" > 
 
 uvicorn app.main:app --env-file .env
 ```
+
+### (선택) Claude로 답변 만들기
+
+`.env`에 `ANTHROPIC_API_KEY=...`를 추가하고 서버를 다시 시작하면, 찾은 근거를 Claude가 읽고 답변을 씁니다. 응답의 `answered_by`가 `llm`이면 Claude가 쓴 답이고, `sources`면 근거를 그대로 이어 붙인 답입니다. 키가 없거나 호출이 실패하면 자동으로 `sources` 방식이 됩니다.
+
+키를 넣으면 질문과 찾은 근거가 Anthropic API로 전송되고 사용 요금이 나옵니다. 테스트는 키가 있어도 실제 API를 부르지 않습니다.
+
+### 둘러보기
 
 브라우저에서 http://127.0.0.1:8000/docs 를 열면 API를 눌러 볼 수 있습니다. 테스트는 `python -m pytest`로 실행합니다.
 
@@ -113,7 +121,7 @@ JWT는 서버가 **서명한 출입증**입니다.
 - **LLM에게 "숨겨 줘"라고 지시하면?** LLM은 이미 내용을 읽었으므로 교묘한 질문에 말해 버릴 수 있습니다. 애초에 주지 않은 내용은 말할 수 없습니다.
 - **검색한 뒤에 거르면?** 상위 3개가 전부 임원 문서일 때 모두 지워져, 볼 수 있는 문서가 있는데도 결과가 비게 됩니다. 결과가 줄어든 것이 숨은 문서가 있다는 단서도 됩니다.
 
-이해하기 쉽도록 검색은 두 글자씩 겹치는 정도를 세는 방식이고, 답변은 찾은 근거를 이어 붙입니다. 실제로는 임베딩 검색과 LLM으로 바꾸면 되지만, 거르는 순서는 그대로여야 합니다.
+이해하기 쉽도록 검색은 두 글자씩 겹치는 정도를 세는 방식입니다. 실제로는 임베딩 검색으로 바꾸면 되지만, 거르는 순서는 그대로여야 합니다. LLM을 켜도 [app/answer.py](app/answer.py)에는 이미 걸러진 청크만 전달됩니다.
 
 ## 코드 읽는 순서
 
@@ -123,6 +131,7 @@ JWT는 서버가 **서명한 출입증**입니다.
 | [app/auth.py](app/auth.py) | 비밀번호 확인, JWT 발급과 검증 |
 | [app/documents.py](app/documents.py) | 가짜 문서 청크 |
 | [app/search.py](app/search.py) | 권한 필터와 검색 |
+| [app/answer.py](app/answer.py) | 근거로 답변 만들기 (Claude 또는 이어 붙이기) |
 | [app/main.py](app/main.py) | API 4개 |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 

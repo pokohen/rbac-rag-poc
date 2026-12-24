@@ -3,6 +3,7 @@ uvicorn==0.58.0
 python-dotenv==1.2.4
 PyJWT==2.15.1
 argon2-cffi==25.1.0
+anthropic==2.25.0
 
 # 테스트용
 pytest==9.2.0
