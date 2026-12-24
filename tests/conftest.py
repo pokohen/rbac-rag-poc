@@ -22,6 +22,13 @@ def demo_accounts():
 
 
 @pytest.fixture(autouse=True)
+def fresh_attempts():
+    from app import limits
+
+    limits.attempts.clear()
+
+
+@pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
     """모두가 키를 등록했다고 치고, Claude에는 연결되지 않는 상태로 만듭니다.
 

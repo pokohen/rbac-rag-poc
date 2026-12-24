@@ -205,8 +205,9 @@ flowchart TD
 | [app/keys.py](app/keys.py) | 사용자별 API 키 암호화 저장 |
 | [app/harness.py](app/harness.py) | 전체 흐름, 기준 분기, 횟수 제한 |
 | [app/history.py](app/history.py) | 아이디별 대화 기록 |
+| [app/limits.py](app/limits.py) | 로그인과 회원가입 시도 횟수 제한 (IP마다 1분에 10번) |
 | [app/main.py](app/main.py) | API와 화면 연결 |
 | [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 
-로그인·가입 횟수 제한, 이메일 확인, 비밀번호 재설정, 토큰 갱신, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.
+이메일 확인, 비밀번호 재설정, 토큰 갱신, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

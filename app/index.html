@@ -216,6 +216,7 @@ const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
 const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "휴가는 어떻게 신청해?"];
 const LIMITED = "저는 사내 문서에 있는 내용만 답하도록 일부러 기능을 줄여 둔 도우미예요. 잡담이나 일반 상식은 답하지 못해요. 이런 질문은 어떠세요?";
+const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세요.";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
 const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 
@@ -366,13 +367,13 @@ onSubmit("login-form", async (form) => {
     if (signingUp) {
       const { status } = await api("/signup", account);
       if (status !== 201) {
-        error.textContent = status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
+        error.textContent = status === 429 ? TOO_MANY : status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
         return;
       }
     }
     const { status, data } = await api("/login", account);
     if (status !== 200) {
-      error.textContent = "아이디 또는 비밀번호가 맞지 않습니다.";
+      error.textContent = status === 429 ? TOO_MANY : "아이디 또는 비밀번호가 맞지 않습니다.";
       return;
     }
     token = data.access_token;

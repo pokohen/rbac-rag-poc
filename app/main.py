@@ -14,6 +14,7 @@ from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
 from app.history import recent_messages, save_message
 from app.keys import delete_key, load_key, save_key
+from app.limits import limit_attempts
 from app.search import chunk_vector, visible_chunks
 from app.users import (
     Level,
@@ -82,14 +83,14 @@ def home():
     return FileResponse(Path(__file__).parent / "index.html")
 
 
-@app.post("/signup", status_code=201)
+@app.post("/signup", status_code=201, dependencies=[Depends(limit_attempts)])
 def signup(body: SignupRequest):
     if not create_user(body.username, body.password):
         raise HTTPException(409, "Username already taken")
     return {"username": body.username}
 
 
-@app.post("/login")
+@app.post("/login", dependencies=[Depends(limit_attempts)])
 def login(body: LoginRequest):
     user = check_password(body.username, body.password)
     if user is None:
