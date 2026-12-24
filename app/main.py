@@ -3,14 +3,16 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anthropic
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import harness, models
+from app import harness, llm, models
 from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
 from app.history import recent_messages, save_message
+from app.keys import delete_key, load_key, save_key
 from app.search import chunk_vector, visible_chunks
 from app.users import User, check_password, create_user
 
@@ -45,6 +47,10 @@ class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
+class ApiKeyRequest(BaseModel):
+    api_key: str = Field(min_length=1, max_length=300)
+
+
 def to_json(chunk: Chunk) -> dict:
     return {"chunk_id": chunk.id, "doc_id": chunk.doc_id, "text": chunk.text}
 
@@ -77,7 +83,9 @@ def login(body: LoginRequest):
 @app.post("/query")
 def query(body: QueryRequest, user: User = Depends(current_user)):
     history = recent_messages(user, HISTORY_FOR_REWRITE)
-    result = harness.run(body.question, user.level, history)
+    result = harness.run(
+        body.question, user.level, history, load_key(user.username)
+    )
     save_message(user, body.question, result.answer, [c.id for c in result.chunks])
     return {
         "answer": result.answer,
@@ -85,6 +93,34 @@ def query(body: QueryRequest, user: User = Depends(current_user)):
         "searched": result.searched,
         "sources": [to_json(c) for c in result.chunks],
     }
+
+
+def key_status(api_key: str | None) -> dict:
+    """키 전체는 본인에게도 다시 보여주지 않고, 알아볼 수 있게 끝 네 글자만 알려줍니다."""
+    return {"registered": api_key is not None, "hint": api_key[-4:] if api_key else None}
+
+
+@app.get("/api-key")
+def get_api_key(user: User = Depends(current_user)):
+    return key_status(load_key(user.username))
+
+
+@app.put("/api-key")
+def put_api_key(body: ApiKeyRequest, user: User = Depends(current_user)):
+    api_key = body.api_key.strip()
+    try:
+        if not (api_key.isascii() and llm.key_works(api_key)):
+            raise HTTPException(400, "API key was rejected")
+    except anthropic.APIError:
+        raise HTTPException(503, "Could not check the API key")
+    save_key(user.username, api_key)
+    return key_status(api_key)
+
+
+@app.delete("/api-key")
+def remove_api_key(user: User = Depends(current_user)):
+    delete_key(user.username)
+    return key_status(None)
 
 
 @app.get("/history")

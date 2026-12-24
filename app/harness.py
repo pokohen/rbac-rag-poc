@@ -32,13 +32,16 @@ class Result:
     searched: list[str]  # 실제로 검색한 질문들. 첫 번째가 원래 질문입니다.
 
 
-def run(question: str, level: Level, history: list[Message]) -> Result:
+def run(
+    question: str, level: Level, history: list[Message], api_key: str | None
+) -> Result:
+    """api_key는 질문한 사람의 Claude 키입니다. 없으면 LLM 없이 근거만 보여줍니다."""
     searched = [question]
     while True:
         # 기준 통과 문서 있음?
         chunks = [c for score, c in search(searched[-1], level) if score >= THRESHOLD]
         if chunks:
-            answer = llm.write_answer(question, searched[-1], chunks)
+            answer = llm.write_answer(api_key, question, searched[-1], chunks)
             if answer:
                 return Result(answer, "llm", chunks, searched)
             return Result("\n".join(c.text for c in chunks), "sources", chunks, searched)
@@ -46,7 +49,7 @@ def run(question: str, level: Level, history: list[Message]) -> Result:
         # 재시도 가능? 권한이 없어 못 찾은 것과 정말 없는 것을 구분해 알리지 않습니다.
         if len(searched) > MAX_REWRITES:
             return Result(NOT_FOUND, "none", [], searched)
-        rewritten = llm.rewrite_question(question, searched, history)
+        rewritten = llm.rewrite_question(api_key, question, searched, history)
         if rewritten is None or rewritten in searched:
             return Result(NOT_FOUND, "none", [], searched)
         searched.append(rewritten)
