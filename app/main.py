@@ -1,5 +1,6 @@
 """HTTP API. 실행 방법은 README를 참고하세요."""
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from app.users import (
     is_admin,
     list_users,
     set_level,
+    set_master,
 )
 
 HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
@@ -30,6 +32,9 @@ HISTORY_FOR_REWRITE = 5  # 질문을 다시 쓸 때 참고할 지난 대화 수
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # .env에 적은 비밀번호로 관리자 계정을 준비합니다. 비워 두면 아무것도 하지 않습니다.
+    if master_password := os.environ.get("MASTER_PASSWORD"):
+        set_master(master_password)
     # 첫 질문이 느리지 않도록, 서버를 켤 때 모델을 불러오고 문서 벡터를 미리 만듭니다.
     models.rerank_model()
     for chunk in CHUNKS:

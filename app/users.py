@@ -41,6 +41,17 @@ def create_user(username: str, password: str, level: Level = Level.STAFF) -> boo
     return True
 
 
+def set_master(password: str) -> None:
+    """관리자 계정 master를 만들거나, 이미 있으면 비밀번호를 바꿉니다. 서버를 켤 때 부릅니다."""
+    with connect() as db:
+        db.execute(
+            "INSERT INTO users VALUES ('master', ?, ?) "
+            "ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash",
+            (password_hasher.hash(password), int(Level.EXEC)),
+        )
+    add_admin("master")
+
+
 def check_password(username: str, password: str) -> User | None:
     with connect() as db:
         row = db.execute(
