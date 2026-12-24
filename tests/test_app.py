@@ -558,3 +558,22 @@ def test_removed_admin_is_blocked_immediately():
     assert client.get("/admin/users", headers=headers).status_code == 200
     remove_admin("former")
     assert client.get("/admin/users", headers=headers).status_code == 404
+
+
+def test_master_password_comes_from_env(monkeypatch):
+    monkeypatch.setattr(main.models, "rerank_model", lambda: None)
+
+    def start_server_and_login(env_password, password):
+        monkeypatch.setenv("MASTER_PASSWORD", env_password)
+        with TestClient(app) as server:
+            body = {"username": "master", "password": password}
+            return server.post("/login", json=body)
+
+    assert start_server_and_login("", "").status_code == 401  # 비워 두면 만들지 않음
+    token = start_server_and_login("first-pw", "first-pw").json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/admin/users", headers=headers).status_code == 200
+
+    # 값을 바꾸고 다시 켜면 예전 비밀번호는 막힙니다.
+    assert start_server_and_login("second-pw", "first-pw").status_code == 401
+    assert start_server_and_login("second-pw", "second-pw").status_code == 200
