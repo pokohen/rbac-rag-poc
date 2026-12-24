@@ -43,12 +43,17 @@ def create_user(username: str, password: str, level: Level = Level.STAFF) -> boo
 
 def set_master(password: str) -> None:
     """관리자 계정 master를 만들거나, 이미 있으면 비밀번호를 바꿉니다. 서버를 켤 때 부릅니다."""
+    if check_password("master", password):  # 비밀번호가 그대로면 로그인 상태도 그대로 둡니다.
+        add_admin("master")
+        return
     with connect() as db:
         db.execute(
             "INSERT INTO users VALUES ('master', ?, ?) "
             "ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash",
             (password_hasher.hash(password), int(Level.EXEC)),
         )
+        # 예전 비밀번호로 로그인해 둔 곳은 모두 로그아웃시킵니다.
+        db.execute("DELETE FROM refresh_tokens WHERE username = 'master'")
     add_admin("master")
 
 

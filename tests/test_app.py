@@ -12,14 +12,14 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import harness, limits, llm, main
+from app import harness, limits, llm, main, sessions
 from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
 from app.db import DB_PATH
 from app.documents import CHUNKS, TITLES
 from app.keys import load_key
 from app.main import app
 from app.search import bm25_search, rrf
-from app.users import Level, add_admin, remove_admin, set_level
+from app.users import Level, add_admin, remove_admin, set_level, set_master
 
 client = TestClient(app)
 
@@ -616,3 +616,84 @@ def test_too_many_logins_are_blocked_per_ip(monkeypatch):
     assert try_login(TestClient(app, client=("203.0.113.9", 1)), "demo-staff-pw") == 200
     now += limits.WINDOW
     assert try_login(client, "demo-staff-pw") == 200
+
+
+# --- refresh 토큰 ---
+
+
+def login_browser(username="staff", base_url="http://testserver"):
+    browser = TestClient(app, base_url=base_url)  # 쿠키를 따로 갖는 새 브라우저
+    body = {"username": username, "password": f"demo-{username}-pw"}
+    return browser, browser.post("/login", json=body)
+
+
+def test_refresh_gives_a_working_access_token():
+    browser, _ = login_browser()
+    token = browser.post("/auth/refresh").json()["access_token"]
+    assert client.get("/documents", headers=auth(token)).status_code == 200
+
+
+def test_refresh_cookie_is_protected():
+    _, response = login_browser(base_url="https://testserver")
+    cookie = response.headers["set-cookie"]
+    for flag in ("HttpOnly", "Secure", "SameSite=strict", "Path=/auth"):
+        assert flag in cookie
+    assert response.json().keys() == {"access_token", "token_type"}  # 본문으로는 주지 않음
+
+
+def test_refresh_without_valid_cookie_is_401():
+    assert TestClient(app).post("/auth/refresh").status_code == 401
+    forged = TestClient(app, cookies={"refresh_token": "forged"})
+    assert forged.post("/auth/refresh").status_code == 401
+
+
+def test_refresh_token_is_not_an_access_token():
+    browser, _ = login_browser()
+    token = browser.cookies["refresh_token"]
+    assert client.get("/documents", headers=auth(token)).status_code == 401
+
+
+def test_database_keeps_only_the_hash():
+    browser, _ = login_browser()
+    with sqlite3.connect(DB_PATH) as db:
+        saved = {row[0] for row in db.execute("SELECT token_hash FROM refresh_tokens")}
+    token = browser.cookies["refresh_token"]
+    assert token not in saved and sessions.hash_token(token) in saved
+
+
+def test_logout_revokes_even_a_copied_token():
+    browser, _ = login_browser()
+    copied = TestClient(app, cookies={"refresh_token": browser.cookies["refresh_token"]})
+    other_device, _ = login_browser()
+    assert copied.post("/auth/refresh").status_code == 200
+    assert browser.post("/auth/logout").status_code == 204
+    assert "refresh_token" not in browser.cookies
+    assert copied.post("/auth/refresh").status_code == 401
+    assert other_device.post("/auth/refresh").status_code == 200  # 다른 기기는 그대로
+
+
+def test_refresh_token_expires(monkeypatch):
+    browser, _ = login_browser()
+    later = sessions.time.time() + sessions.LIFETIME
+    monkeypatch.setattr(sessions.time, "time", lambda: later)
+    assert browser.post("/auth/refresh").status_code == 401
+
+
+def test_refresh_applies_the_current_level():
+    new_user("climber")
+    browser = TestClient(app)
+    browser.post("/login", json={"username": "climber", "password": "my-password-1"})
+    for level in (Level.EXEC, Level.STAFF):
+        set_level("climber", level)
+        token = browser.post("/auth/refresh").json()["access_token"]
+        assert jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])["level"] == level
+
+
+def test_changing_master_password_logs_master_out():
+    set_master("same-pw")
+    browser = TestClient(app)
+    browser.post("/login", json={"username": "master", "password": "same-pw"})
+    set_master("same-pw")  # 서버를 다시 켜기만 한 경우
+    assert browser.post("/auth/refresh").status_code == 200
+    set_master("changed-pw")
+    assert browser.post("/auth/refresh").status_code == 401

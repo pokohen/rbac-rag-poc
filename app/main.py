@@ -5,11 +5,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anthropic
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import harness, llm, models
+from app import harness, llm, models, sessions
 from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
 from app.history import delete_messages, recent_messages, save_message
@@ -91,11 +91,36 @@ def signup(body: SignupRequest):
 
 
 @app.post("/login", dependencies=[Depends(limit_attempts)])
-def login(body: LoginRequest):
+def login(body: LoginRequest, request: Request, response: Response):
     user = check_password(body.username, body.password)
     if user is None:
         raise unauthorized("Invalid username or password")
+    response.set_cookie(
+        "refresh_token",
+        sessions.create_session(user),
+        max_age=sessions.LIFETIME,
+        path="/auth",  # 아래 두 주소에만 보냅니다. 다른 API는 access 토큰만 봅니다.
+        httponly=True,  # 자바스크립트가 읽지 못합니다. 화면에 악성 코드가 끼어들어도 훔쳐 갈 수 없습니다.
+        samesite="strict",  # 다른 사이트에서 시작한 요청에는 붙지 않습니다(CSRF 방지).
+        secure=request.url.scheme == "https",  # 로컬 http에서도 되도록, https일 때만 켭니다.
+    )
     return {"access_token": create_token(user), "token_type": "bearer"}
+
+
+@app.post("/auth/refresh")
+def refresh(refresh_token: str = Cookie("")):
+    """refresh 토큰으로 새 access 토큰을 받습니다."""
+    user = sessions.session_user(refresh_token)
+    if user is None:
+        raise unauthorized("Not authenticated")
+    return {"access_token": create_token(user), "token_type": "bearer"}
+
+
+@app.post("/auth/logout", status_code=204)
+def logout(response: Response, refresh_token: str = Cookie("")):
+    """쿠키만 지우지 않고 서버에서도 지웁니다. 복사해 둔 토큰이 있어도 쓸 수 없습니다."""
+    sessions.delete_session(refresh_token)
+    response.delete_cookie("refresh_token", path="/auth")
 
 
 @app.post("/query")
@@ -209,7 +234,7 @@ def admin_list_users(_: User = Depends(current_admin)):
 
 @app.put("/admin/users/{username}/level", include_in_schema=False)
 def admin_set_level(username: str, body: LevelRequest, _: User = Depends(current_admin)):
-    """새 등급은 그 사람이 다시 로그인할 때 적용됩니다. (이미 발급한 토큰은 최대 15분 유효)"""
+    """새 등급은 그 사람이 새 access 토큰을 받을 때(새로고침, 로그인, 길어도 15분 뒤) 적용됩니다."""
     if not set_level(username, body.level):
         raise not_found()
     return {"username": username, "level": body.level}
