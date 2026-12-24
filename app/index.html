@@ -5,103 +5,128 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 문서 도우미 (데모)</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f5f6f4; --card: #fff; --text: #1d2521; --muted: #5c6862; --line: #d9deda; --accent: #1f6b4f; --on-accent: #fff; --error: #b3261e; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #151917; --card: #1e2421; --text: #e8ece9; --muted: #a0aca5; --line: #38413c; --accent: #7fcfae; --on-accent: #10201a; --error: #ff9c94; }
-  }
+  :root { color-scheme: light; --accent: #5e56f0; --accent-soft: #eeedfe; --text: #242428; --muted: #696973; --soft: #f4f4f7; --line: #e7e7ec; --error: #c9302c; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 24px; }
-  h1 { font-size: 22px; margin: 0; }
-  h2 { font-size: 17px; margin: 0 0 12px; }
-  h3 { font-size: 14px; margin: 20px 0 8px; color: var(--muted); }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  form { display: flex; flex-wrap: wrap; gap: 8px; }
-  #login form { flex-direction: column; }
-  label { display: block; font-size: 14px; color: var(--muted); }
-  .grow { flex: 1 1 220px; }
-  input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-  button { align-self: flex-end; padding: 10px 18px; font: inherit; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
-  button.plain { background: transparent; color: var(--accent); padding: 6px 12px; font-size: 14px; }
-  button:disabled { opacity: .55; cursor: wait; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: linear-gradient(160deg, #e9e7ff, #f6f6fa 55%); color: var(--text); font: 15px/1.55 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+  button, input { font: inherit; }
+  button { cursor: pointer; border: 0; }
+  button:disabled { opacity: .5; cursor: wait; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .muted { color: var(--muted); font-size: 14px; }
+  h1, h2, p, ul { margin: 0; padding: 0; }
+
+  /* 메신저 창 */
+  main { width: 100%; max-width: 420px; height: min(760px, calc(100dvh - 32px)); display: flex; flex-direction: column; overflow: hidden; background: #fff; border-radius: 28px; box-shadow: 0 16px 48px rgb(36 32 100 / .18); }
+  @media (max-width: 460px) { main { height: 100dvh; border-radius: 0; } }
+  header { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 16px; line-height: 1.3; }
+  .avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 15px; background: var(--accent); }
+  .avatar svg { width: 22px; height: 22px; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
   .error { color: var(--error); }
-  .text { white-space: pre-wrap; margin: 0; }
-  .result { margin-top: 16px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { border-top: 1px solid var(--line); padding: 10px 0; }
-  code { font-size: 13px; color: var(--muted); }
+  .link { background: none; color: var(--accent); font-weight: 600; padding: 6px 8px; border-radius: 8px; }
+  .link:hover { background: var(--accent-soft); }
+
+  /* 로그인 */
+  #login { flex: 1; overflow-y: auto; padding: 36px 24px 24px; }
+  #login h2 { font-size: 24px; line-height: 1.35; margin-bottom: 6px; }
+  #login form { display: grid; gap: 14px; margin: 24px 0 12px; }
+  label { font-size: 13px; font-weight: 600; }
+  input { width: 100%; padding: 12px 14px; font-size: 16px; color: var(--text); background: var(--soft); border: 1px solid transparent; border-radius: 14px; }
+  label input { margin-top: 6px; font-weight: 400; }
+  input:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+  .primary { padding: 13px 18px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; }
+  .primary:hover { background: #4d45dc; }
+  .switch { display: flex; justify-content: center; align-items: center; margin-top: 12px; }
+
+  /* 대화와 문서 */
+  #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .scroll { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .bubble { max-width: 86%; padding: 10px 14px; background: var(--soft); border-radius: 6px 18px 18px 18px; }
+  .bubble.mine { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 18px 6px 18px 18px; }
+  .text { white-space: pre-wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 8px 14px; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; font-size: 14px; }
+  .chip:hover { background: var(--accent-soft); }
+  details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+  ul { list-style: none; }
+  li { margin-top: 8px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+  code { color: var(--muted); font-size: 12px; }
+  .composer { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .send { flex: none; padding: 0 18px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; }
+  nav { display: flex; border-top: 1px solid var(--line); }
+  nav button { flex: 1; padding: 13px; background: none; color: var(--muted); font-weight: 600; }
+  nav button:focus-visible { outline-offset: -3px; }
+  nav button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 2px var(--accent); }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>사내 문서 도우미</h1>
-    <div class="row" id="account" hidden>
-      <span id="who"></span>
-      <button class="plain" id="logout">로그아웃</button>
+    <div class="avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M9.5 12h5M9.5 16h5"/></svg>
     </div>
+    <div class="grow">
+      <h1>사내 문서 도우미</h1>
+      <p class="muted" id="who">궁금한 사내 규정을 물어보세요</p>
+    </div>
+    <button class="link" id="logout" hidden>로그아웃</button>
   </header>
 
   <section id="login">
     <h2 id="login-title"></h2>
-    <p class="muted" id="signup-help">아이디는 영문 소문자, 숫자, 밑줄(_)로 3~32자, 비밀번호는 8자 이상입니다. 가입하면 일반 등급으로 시작합니다.</p>
+    <p class="muted" id="login-help"></p>
     <form id="login-form">
-      <label>아이디 <input name="username" autocomplete="username" required></label>
-      <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
-      <button id="login-button"></button>
+      <label>아이디 <input name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label>비밀번호 <input name="password" type="password" required></label>
+      <button class="primary" id="login-button"></button>
     </form>
     <p class="error" id="login-error" role="alert"></p>
-    <div class="row">
+    <div class="switch">
       <span class="muted" id="switch-text"></span>
-      <button class="plain" id="switch" type="button"></button>
+      <button class="link" id="switch" type="button"></button>
     </div>
   </section>
 
   <div id="app" hidden>
-    <section>
-      <h2>질문하기</h2>
-      <form id="ask-form">
-        <label class="grow">궁금한 내용 <input name="question" maxlength="500" value="성과급 지급 기준과 총예산을 알려줘" required></label>
-        <button>질문</button>
+    <section class="panel" id="chat">
+      <div class="scroll" id="messages" role="log"></div>
+      <form class="composer" id="ask-form">
+        <input name="question" maxlength="500" placeholder="메시지를 입력하세요" aria-label="질문" autocomplete="off" required>
+        <button class="send">전송</button>
       </form>
-      <div class="result" id="ask-result" aria-live="polite"></div>
     </section>
-    <section>
-      <h2>문서 열기</h2>
-      <form id="doc-form">
-        <label class="grow">문서 ID <input name="doc_id" value="reorg-plan" required></label>
-        <button>열기</button>
+    <section class="panel" id="docs" hidden>
+      <div class="scroll">
+        <p class="muted">데모 안내: 임원 전용 문서 reorg-plan과 없는 문서 no-such-id를 차례로 열어 비교해 보세요.</p>
+        <div id="doc-result" aria-live="polite"></div>
+      </div>
+      <form class="composer" id="doc-form">
+        <input name="doc_id" value="reorg-plan" aria-label="문서 ID" autocomplete="off" required>
+        <button class="send">열기</button>
       </form>
-      <div class="result" id="doc-result" aria-live="polite"></div>
     </section>
+    <nav>
+      <button data-tab="chat">대화</button>
+      <button data-tab="docs">문서</button>
+    </nav>
   </div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
+const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "휴가는 어떻게 신청해?"];
+const TAGLINE = $("who").textContent;
+const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
+const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 
 // 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
 let token = null;
 let signingUp = false;
-
-// 로그인과 회원가입은 같은 입력 칸을 씁니다. 형식 검사는 가입할 때만 합니다.
-function setSignup(on) {
-  signingUp = on;
-  const { username, password } = $("login-form").elements;
-  $("login-title").textContent = $("login-button").textContent = on ? "회원가입" : "로그인";
-  $("switch-text").textContent = on ? "이미 계정이 있나요?" : "계정이 없나요?";
-  $("switch").textContent = on ? "로그인" : "회원가입";
-  $("signup-help").hidden = !on;
-  username.pattern = on ? "[a-z0-9_]{3,32}" : ".*";
-  password.minLength = on ? 8 : 0;
-  password.autocomplete = on ? "new-password" : "current-password";
-}
 
 async function api(path, body) {
   const headers = {};
@@ -114,7 +139,7 @@ async function api(path, body) {
 }
 
 // 서버가 준 글은 HTML이 아니라 항상 글자로만 넣습니다(textContent).
-function add(parent, tag, text, className = "") {
+function add(parent, tag, text = "", className = "") {
   const element = document.createElement(tag);
   element.textContent = text;
   element.className = className;
@@ -123,21 +148,12 @@ function add(parent, tag, text, className = "") {
 }
 
 function addChunks(parent, chunks) {
-  const list = add(parent, "ul", "");
+  const list = add(parent, "ul");
   for (const chunk of chunks) {
-    const item = add(list, "li", "");
+    const item = add(list, "li");
     add(item, "p", chunk.text, "text");
     add(item, "code", chunk.chunk_id);
   }
-}
-
-function showLogin(message = "") {
-  token = null;
-  $("ask-result").replaceChildren();
-  $("doc-result").replaceChildren();
-  $("app").hidden = $("account").hidden = true;
-  $("login").hidden = false;
-  $("login-error").textContent = message;
 }
 
 // JWT의 payload는 비밀키 없이 누구나 읽을 수 있습니다. 여기서는 화면 표시에만 쓰고,
@@ -146,76 +162,157 @@ function readPayload(jwt) {
   return JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
 }
 
-// 폼 제출 공통 처리: 버튼 잠그기, 요청, 오류 표시
-function onSubmit(formId, resultId, waiting, handle) {
+// 폼 제출 공통 처리: 처리하는 동안 버튼을 잠급니다.
+function onSubmit(formId, handle) {
   $(formId).addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = event.submitter ?? event.target.querySelector("button");
-    const result = $(resultId);
+    const button = event.target.querySelector("button");
+    if (button.disabled) return;
     button.disabled = true;
-    result.replaceChildren();
-    if (waiting) add(result, "p", waiting, "muted");
     try {
-      await handle(new FormData(event.target), result);
-    } catch {
-      result.replaceChildren();
-      add(result, "span", "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.", "error");
+      await handle(new FormData(event.target));
     } finally {
       button.disabled = false;
     }
   });
 }
 
-onSubmit("login-form", "login-error", "", async (form, result) => {
+// --- 로그인과 회원가입 (같은 입력 칸을 쓰고, 형식 검사는 가입할 때만) ---
+
+function setSignup(on) {
+  signingUp = on;
+  const { username, password } = $("login-form").elements;
+  $("login-title").textContent = on ? "처음 오셨나요?" : "안녕하세요!";
+  $("login-help").textContent = on
+    ? "아이디는 영문 소문자, 숫자, 밑줄(_)로 3~32자, 비밀번호는 8자 이상입니다. 가입하면 일반 등급으로 시작합니다."
+    : "로그인하면 내 등급에 맞는 문서로 답해 드려요.";
+  $("login-button").textContent = on ? "가입하고 시작하기" : "로그인";
+  $("switch-text").textContent = on ? "이미 계정이 있나요?" : "계정이 없나요?";
+  $("switch").textContent = on ? "로그인" : "회원가입";
+  $("login-error").textContent = "";
+  username.pattern = on ? "[a-z0-9_]{3,32}" : ".*";
+  password.minLength = on ? 8 : 0;
+  password.autocomplete = on ? "new-password" : "current-password";
+}
+
+function showLogin(message = "") {
+  token = null;
+  $("messages").replaceChildren();
+  $("doc-result").replaceChildren();
+  $("ask-form").reset();
+  $("doc-form").reset();
+  $("who").textContent = TAGLINE;
+  $("app").hidden = $("logout").hidden = true;
+  $("login").hidden = false;
+  setSignup(false);
+  $("login-error").textContent = message;
+}
+
+function showApp() {
+  const { sub, level } = readPayload(token);
+  $("who").textContent = `${sub} · ${LEVEL_NAMES[level]} 등급`;
+  $("login-form").reset();
+  $("login").hidden = true;
+  $("app").hidden = $("logout").hidden = false;
+  showTab("chat");
+  addBubble(`${sub}님, 안녕하세요! 무엇이 궁금하세요?`);
+  const chips = add($("messages"), "div", "", "chips");
+  for (const example of EXAMPLES) {
+    add(chips, "button", example, "chip").addEventListener("click", () => {
+      $("ask-form").elements.question.value = example;
+      $("ask-form").requestSubmit();
+    });
+  }
+}
+
+onSubmit("login-form", async (form) => {
+  const error = $("login-error");
+  error.textContent = "";
   const account = Object.fromEntries(form);
-  if (signingUp) {
-    const { status } = await api("/signup", account);
-    if (status !== 201) {
-      result.textContent = status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
+  try {
+    if (signingUp) {
+      const { status } = await api("/signup", account);
+      if (status !== 201) {
+        error.textContent = status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
+        return;
+      }
+    }
+    const { status, data } = await api("/login", account);
+    if (status !== 200) {
+      error.textContent = "아이디 또는 비밀번호가 맞지 않습니다.";
       return;
     }
+    token = data.access_token;
+    showApp();
+  } catch {
+    error.textContent = OFFLINE;
   }
-  const { status, data } = await api("/login", account);
-  if (status !== 200) {
-    result.textContent = "아이디 또는 비밀번호가 맞지 않습니다.";
-    return;
+});
+
+// --- 대화 ---
+
+function addBubble(text, className = "") {
+  const bubble = add($("messages"), "div", "", `bubble ${className}`);
+  add(bubble, "p", text, "text");
+  bubble.scrollIntoView({ block: "nearest" });
+  return bubble;
+}
+
+onSubmit("ask-form", async (form) => {
+  const askedWith = token;
+  addBubble(form.get("question"), "mine");
+  $("ask-form").reset();
+  const reply = addBubble("답변을 쓰고 있어요…");
+  const text = reply.querySelector("p");
+  try {
+    const { status, data } = await api("/query", { question: form.get("question") });
+    if (token !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
+    if (status === 401) return showLogin(EXPIRED);
+    text.textContent = status === 200 ? data.answer : "질문을 처리하지 못했습니다.";
+    if (status === 200 && data.sources.length > 0) {
+      const details = add(reply, "details");
+      add(details, "summary", `근거 ${data.sources.length}개 보기`);
+      addChunks(details, data.sources);
+    }
+  } catch {
+    text.textContent = OFFLINE;
   }
-  token = data.access_token;
-  const { sub, level } = readPayload(token);
-  $("who").textContent = `${sub} · ${LEVEL_NAMES[level]}`;
-  $("login-form").reset();
-  setSignup(false);
-  $("login").hidden = true;
-  $("app").hidden = $("account").hidden = false;
+  reply.scrollIntoView({ block: "nearest" });
 });
 
-const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
+// --- 문서 ---
 
-onSubmit("ask-form", "ask-result", "답변을 만드는 중…", async (form, result) => {
-  const { status, data } = await api("/query", { question: form.get("question") });
-  if (status === 401) return showLogin(EXPIRED);
-  result.replaceChildren();
-  if (status !== 200) return add(result, "p", "질문을 처리하지 못했습니다.", "error");
-  add(result, "p", data.answer, "text");
-  if (data.sources.length === 0) return;
-  add(result, "h3", `근거 ${data.sources.length}개`);
-  addChunks(result, data.sources);
+onSubmit("doc-form", async (form) => {
+  const askedWith = token;
+  const result = $("doc-result");
+  try {
+    const { status, data } = await api(`/documents/${encodeURIComponent(form.get("doc_id").trim())}`);
+    if (token !== askedWith) return;
+    if (status === 401) return showLogin(EXPIRED);
+    result.replaceChildren();
+    // 화면도 "권한이 없습니다"라고 추측해 말하지 않습니다. 서버가 알려준 것은 404뿐입니다.
+    if (status === 200) addChunks(result, data.chunks);
+    else add(result, "p", "문서를 찾을 수 없습니다. (404)", "error");
+  } catch {
+    result.replaceChildren();
+    add(result, "p", OFFLINE, "error");
+  }
 });
 
-onSubmit("doc-form", "doc-result", "여는 중…", async (form, result) => {
-  const { status, data } = await api(`/documents/${encodeURIComponent(form.get("doc_id").trim())}`);
-  if (status === 401) return showLogin(EXPIRED);
-  result.replaceChildren();
-  // 화면도 "권한이 없습니다"라고 추측해 말하지 않습니다. 서버가 알려준 것은 404뿐입니다.
-  if (status !== 200) return add(result, "p", "문서를 찾을 수 없습니다. (404)", "error");
-  addChunks(result, data.chunks);
-});
+// --- 화면 전환 ---
 
+function showTab(name) {
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    const selected = button.dataset.tab === name;
+    button.setAttribute("aria-pressed", selected);
+    $(button.dataset.tab).hidden = !selected;
+  }
+}
+for (const button of document.querySelectorAll("[data-tab]")) {
+  button.addEventListener("click", () => showTab(button.dataset.tab));
+}
+$("switch").addEventListener("click", () => setSignup(!signingUp));
 $("logout").addEventListener("click", () => showLogin());
-$("switch").addEventListener("click", () => {
-  $("login-error").textContent = "";
-  setSignup(!signingUp);
-});
 setSignup(false);
 </script>
 </body>
