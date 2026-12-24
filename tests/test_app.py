@@ -1,0 +1,183 @@
+import base64
+import json
+from datetime import datetime, timedelta, timezone
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
+from app.documents import CHUNKS
+from app.main import app
+from app.users import USERS
+
+client = TestClient(app)
+
+QUESTION = "성과급 지급 기준이 뭐야?"
+LEVELS = {"staff": 1, "lead": 2, "exec": 3}
+
+
+def login(username):
+    response = client.post(
+        "/login", json={"username": username, "password": f"demo-{username}-pw"}
+    )
+    assert response.status_code == 200
+    return response.json()["access_token"]
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def ask(username, question=QUESTION):
+    response = client.post(
+        "/query", json={"question": question}, headers=auth(login(username))
+    )
+    assert response.status_code == 200
+    return response
+
+
+def claims(**changes):
+    now = datetime.now(timezone.utc)
+    return {
+        "sub": "staff", "level": 1, "iat": now, "exp": now + timedelta(minutes=5), **changes
+    }
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
+
+# --- 로그인 ---
+
+
+def test_passwords_are_stored_as_hashes():
+    for user in USERS.values():
+        assert user.password_hash.startswith("$argon2id$")
+
+
+def test_wrong_password_and_unknown_user_look_the_same():
+    wrong = client.post("/login", json={"username": "staff", "password": "nope"})
+    unknown = client.post("/login", json={"username": "nobody", "password": "nope"})
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.content == unknown.content
+
+
+def test_token_is_short_lived():
+    payload = jwt.decode(login("staff"), JWT_SECRET, algorithms=[ALGORITHM])
+    assert payload["exp"] - payload["iat"] == TOKEN_LIFETIME.total_seconds() <= 15 * 60
+
+
+# --- 검색 ---
+
+
+@pytest.mark.parametrize(
+    "username, expected",
+    [
+        ("staff", {"bonus-payday"}),
+        ("lead", {"bonus-payday", "bonus-team-split"}),
+        ("exec", {"bonus-payday", "bonus-team-split", "bonus-total-budget"}),
+    ],
+)
+def test_same_question_uses_different_sources_per_level(username, expected):
+    sources = ask(username).json()["sources"]
+    assert {s["chunk_id"] for s in sources} == expected
+
+
+@pytest.mark.parametrize("username", LEVELS)
+def test_query_never_leaks_higher_chunks(username):
+    # 모든 청크의 원문을 그대로 질문해도, 상위 청크의 내용이나 ID는 나오지 않아야 합니다.
+    for target in CHUNKS:
+        data = ask(username, target.text).json()
+        for chunk in CHUNKS:
+            if chunk.required_level > LEVELS[username]:
+                assert chunk.text not in data["answer"]
+                assert chunk.id not in [s["chunk_id"] for s in data["sources"]]
+
+
+def test_level_in_request_is_ignored():
+    response = client.post(
+        "/query?level=3",
+        json={"question": QUESTION, "level": 3},
+        headers={**auth(login("staff")), "X-Level": "3"},
+    )
+    assert [s["chunk_id"] for s in response.json()["sources"]] == ["bonus-payday"]
+
+
+# --- 401: 누구인지 확인되지 않음 ---
+
+
+def bad_tokens():
+    header, payload, signature = jwt.encode(
+        claims(), JWT_SECRET, algorithm=ALGORITHM
+    ).split(".")
+    past = datetime.now(timezone.utc) - timedelta(seconds=1)
+    no_exp = claims()
+    del no_exp["exp"]
+    raised = {**jwt.decode(f"{header}.{payload}.{signature}", JWT_SECRET, [ALGORITHM]), "level": 3}
+    return {
+        "문자열 쓰레기": "not-a-jwt",
+        "다른 키로 서명": jwt.encode(claims(level=3), "x" * 32, algorithm=ALGORITHM),
+        "payload만 임원으로 변조": f"{header}.{b64(raised)}.{signature}",
+        "만료": jwt.encode(claims(exp=past), JWT_SECRET, algorithm=ALGORITHM),
+        "만료 시간 없음": jwt.encode(no_exp, JWT_SECRET, algorithm=ALGORITHM),
+        "alg=none": f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(raised)}.",
+        "허용하지 않은 알고리즘": jwt.encode(claims(), JWT_SECRET, algorithm="HS384"),
+        "없는 등급": jwt.encode(claims(level=99), JWT_SECRET, algorithm=ALGORITHM),
+    }
+
+
+BAD_HEADERS = {"토큰 없음": {}, **{name: auth(t) for name, t in bad_tokens().items()}}
+
+
+@pytest.mark.parametrize("headers", BAD_HEADERS.values(), ids=BAD_HEADERS.keys())
+def test_bad_token_is_401_everywhere(headers):
+    responses = [
+        client.post("/query", json={"question": QUESTION}, headers=headers),
+        client.get("/documents/bonus-guide", headers=headers),
+        client.get("/chunks/bonus-payday", headers=headers),
+        client.get("/chunks/no-such-id", headers=headers),
+    ]
+    for response in responses:
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.json() == {"detail": "Not authenticated"}
+
+
+# --- 404: 권한 없음 == 존재하지 않음 ---
+
+
+@pytest.mark.parametrize("username", LEVELS)
+@pytest.mark.parametrize("chunk", CHUNKS, ids=lambda c: c.id)
+def test_chunk_lookup(username, chunk):
+    headers = auth(login(username))
+    response = client.get(f"/chunks/{chunk.id}", headers=headers)
+    if chunk.required_level <= LEVELS[username]:
+        assert response.status_code == 200
+        assert response.json()["text"] == chunk.text
+    else:
+        missing = client.get("/chunks/no-such-id", headers=headers)
+        assert response.status_code == missing.status_code == 404
+        assert response.content == missing.content
+        assert response.headers == missing.headers
+
+
+@pytest.mark.parametrize(
+    "username, doc_id",
+    [("staff", "review-guide"), ("staff", "reorg-plan"), ("lead", "reorg-plan")],
+)
+def test_forbidden_document_equals_missing_document(username, doc_id):
+    headers = auth(login(username))
+    forbidden = client.get(f"/documents/{doc_id}", headers=headers)
+    missing = client.get("/documents/no-such-id", headers=headers)
+    assert forbidden.status_code == missing.status_code == 404
+    assert forbidden.content == missing.content
+    assert forbidden.headers == missing.headers
+    # 진짜로 존재하는 문서임을 확인
+    assert client.get(f"/documents/{doc_id}", headers=auth(login("exec"))).status_code == 200
+
+
+def test_mixed_document_shows_only_visible_chunks():
+    response = client.get("/documents/bonus-guide", headers=auth(login("staff")))
+    assert response.status_code == 200
+    assert [c["chunk_id"] for c in response.json()["chunks"]] == ["bonus-payday"]
