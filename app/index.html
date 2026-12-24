@@ -47,13 +47,14 @@
   header { height:54px; flex:none; padding:0 18px; border-bottom:1px solid var(--line) }
   .brand .avatar { width:31px; height:31px; border-radius:10px }
   nav { flex:1; overflow:auto; padding:14px 10px }
-  nav button { width:100%; padding:7px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
+  nav button { width:100%; padding:5px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
   #channel { background:#363353; color:#f3f1ff; font-weight:650 }
   #channel svg,#topic { color:var(--purple) }
   #doc-heading { margin:22px 10px 8px; font-size:12px; color:var(--muted) }
   #doc-list svg { width:17px; color:#979aae }
-  #doc-form { margin:12px 4px; gap:4px; background:#111219; padding:4px; border-radius:8px; border:1px solid var(--line) }
-  #doc-form input { background:none; padding:5px; border:none }
+  #doc-form { margin:6px 12px 0; gap:4px; background:#111219; padding:4px; border-radius:8px; border:1px solid var(--line) }
+  #doc-form input { font-size:14px; background:none; padding:5px; border:none }
+  #doc-form input:focus { font-size:16px }
   #doc-form button { flex:none; padding:5px 9px; background:#30313d; font-size:13px }
   footer { padding:13px; background:#13141b }
   footer .avatar { position:relative }
@@ -103,6 +104,12 @@
     #ask-form { margin:0 10px 10px; padding-left:10px }
     #ask-form>svg { display:none }
   }
+  #key-settings { margin:6px 12px; padding:8px; color:#d1cee9; text-align:left }
+  #key-dialog { max-width:min(425px,94%) }
+  #key-dialog p { margin:12px 0 }
+  #key-dialog a,#key-status { color:var(--purple) }
+  #key-note { margin:0 20px 6px; padding:3px; text-align:left }
+  #key-actions { margin-top:14px; justify-content:flex-end }
 </style>
 </head>
 <body>
@@ -145,11 +152,15 @@
       <button class="row" id="channel" aria-current="page"><svg aria-hidden="true"><use href="#hash"/></svg>대화</button>
       <h2 id="doc-heading">내 문서</h2>
       <div id="doc-list"></div>
-      <form class="row" id="doc-form">
-        <input name="doc_id" placeholder="문서 ID 입력" aria-label="문서 ID" autocomplete="off" required>
-        <button>열기</button>
-      </form>
     </nav>
+    <form class="row" id="doc-form">
+      <input name="doc_id" placeholder="문서를 클릭해보세요" aria-label="문서 ID" autocomplete="off" required>
+      <button>열기</button>
+    </form>
+    <button id="key-settings" class="row">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="M12 11l8-8m-4 4 3 3m-1-5 3 3"/></svg>
+      내 Claude 키
+    </button>
     <footer>
       <span class="avatar" id="initial" aria-hidden="true"></span>
       <div class="grow"><strong id="who"></strong><p class="muted" id="level"></p></div>
@@ -163,6 +174,7 @@
       <h2>대화</h2><span class="description muted">사내 문서에 대해 물어보세요</span>
     </header>
     <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div id="stream"></div></div>
+    <button id="key-note" class="muted" hidden>키를 등록하면 Claude가 답을 써 줍니다 ↗</button>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
       <input name="question" maxlength="500" placeholder="대화에 메시지 보내기" aria-label="질문" autocomplete="off" required>
@@ -173,6 +185,23 @@
 <dialog id="document" aria-label="문서 보기">
   <div class="row"><span class="grow muted" id="doc-id"></span><form method="dialog"><button class="link">닫기 ✕</button></form></div>
   <div id="doc-result" aria-live="polite"></div>
+</dialog>
+<dialog id="key-dialog" aria-labelledby="key-title">
+  <div class="row">
+    <h2 class="grow" id="key-title">내 Claude 키</h2>
+    <button class="link" id="key-close">닫기 ✕</button>
+  </div>
+  <p id="key-status" role="status"></p>
+  <p>claude.ai 구독과 별개로 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console의 API 키</a>가 필요합니다. 사용 요금은 내 키로만 청구됩니다.</p>
+  <p class="muted">키는 암호화해 저장하며 끝 네 글자만 다시 보여 줍니다. 서버 관리자는 키를 복호화할 수 있으니 믿을 수 있는 서버에만 등록하세요.</p>
+  <form id="key-form">
+    <label>Claude API 키<input type="password" id="key-input" autocomplete="off" maxlength="300" required></label>
+    <p class="error" role="alert" id="key-error"></p>
+    <div class="row" id="key-actions">
+      <button type="button" id="key-delete" class="error" hidden>삭제</button>
+      <button id="key-save" class="primary">등록</button>
+    </div>
+  </form>
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -186,12 +215,12 @@ let token = null;
 let session = 0; // 같은 토큰이 다시 발급되어도 이전 로그인과 구분합니다.
 let signingUp = false;
 
-async function api(path, body) {
+async function api(path, body, method = body ? "POST" : "GET") {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers["Content-Type"] = "application/json";
   const response = await fetch(path, {
-    method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
+    method, headers, body: body && JSON.stringify(body),
   });
   return { status: response.status, data: await response.json() };
 }
@@ -259,6 +288,12 @@ function showLogin(message = "") {
   $("switch").disabled = false;
   token = null;
   $("document").close();
+  $("key-dialog").close();
+  $("key-status").textContent = $("key-error").textContent = "";
+  $("key-note").hidden = $("key-delete").hidden = true;
+  $("key-save").disabled = $("key-input").disabled = false;
+  $("key-save").textContent = "등록";
+  registered = false;
   setMenu(false);
   for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial"]) {
     $(id).replaceChildren();
@@ -284,6 +319,7 @@ async function showApp() {
   $("app").hidden = false;
   $("ask-form").elements.question.disabled = true;
 
+  updateKey("GET");
   const started = session;
   try {
     const [history, documents] = await Promise.all([api("/history"), api("/documents")]);
@@ -380,6 +416,9 @@ onSubmit("ask-form", async (form) => {
     if (status === 401) return showLogin(EXPIRED);
     text.textContent = status === 200 ? data.answer : "질문을 처리하지 못했습니다.";
     if (status === 200) {
+      if (registered && data.answered_by === "sources") {
+        add(reply, "p", "Claude를 사용할 수 없어 근거를 그대로 보여 드립니다. API 키와 사용 한도를 확인하세요.", "muted");
+      }
       const rewritten = data.searched.slice(1);
       if (rewritten.length > 0) add(reply, "p", `이렇게 바꿔 찾았어요: ${rewritten.join(" → ")}`, "muted");
       addSources(reply, data.sources);
@@ -390,6 +429,46 @@ onSubmit("ask-form", async (form) => {
   }
   reply.scrollIntoView({ block: "nearest" });
 });
+
+// --- 개인 Claude 키 ---
+// 입력한 키는 요청에만 쓰고 등록 여부와 서버가 돌려준 끝 네 글자만 표시합니다.
+let registered = false;
+async function updateKey(method) {
+  const started = session;
+  const input = $("key-input");
+  const error = $("key-error");
+  error.textContent = "";
+  input.disabled = $("key-save").disabled = $("key-delete").disabled = true;
+  try {
+    const { status, data } = await api("/api-key", method === "PUT" ? { api_key: input.value.trim() } : null, method);
+    if (started !== session) return;
+    if (status === 401) return showLogin(EXPIRED);
+    if (status !== 200) {
+      if (status === 400) error.textContent = "키가 거절되었습니다. API 키를 확인하세요.";
+      else if (status === 422) error.textContent = "API 키 형식을 확인하세요.";
+      else error.textContent = "키를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.";
+      return;
+    }
+    input.value = "";
+    registered = data.registered;
+    $("key-status").textContent = registered ? `등록됨 · •••• ${data.hint}` : "등록된 키가 없습니다.";
+    $("key-save").textContent = registered ? "바꾸기" : "등록";
+    $("key-delete").hidden = !registered;
+    $("key-note").hidden = registered;
+  } catch {
+    if (started === session) error.textContent = OFFLINE;
+  } finally {
+    if (started === session) input.disabled = $("key-save").disabled = $("key-delete").disabled = false;
+  }
+}
+$("key-settings").onclick = $("key-note").onclick = () => $("key-dialog").showModal();
+$("key-close").onclick = () => $("key-dialog").close();
+$("key-dialog").onclose = () => { $("key-input").value = ""; };
+$("key-form").onsubmit = (event) => {
+  event.preventDefault();
+  if (!$("key-save").disabled) updateKey("PUT");
+};
+$("key-delete").onclick = () => updateKey("DELETE");
 
 // --- 문서 ---
 
