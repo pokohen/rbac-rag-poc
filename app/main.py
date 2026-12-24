@@ -7,9 +7,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.answer import write_answer
-from app.auth import check_password, create_token, current_level, unauthorized
+from app.auth import create_token, current_level, unauthorized
 from app.search import search, visible_chunks
-from app.users import Level
+from app.users import Level, check_password, create_user
 
 app = FastAPI(title="RBAC RAG PoC (교육용)")
 
@@ -17,6 +17,12 @@ app = FastAPI(title="RBAC RAG PoC (교육용)")
 class LoginRequest(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=128)
+
+
+class SignupRequest(BaseModel):
+    # level 칸이 없습니다. 요청에 넣어 보내도 무시되고, 가입하면 항상 일반 등급입니다.
+    username: str = Field(pattern=r"^[a-z0-9_]{3,32}$")
+    password: str = Field(min_length=8, max_length=128)
 
 
 class QueryRequest(BaseModel):
@@ -31,6 +37,13 @@ def not_found() -> HTTPException:
 @app.get("/", include_in_schema=False)
 def home():
     return FileResponse(Path(__file__).parent / "index.html")
+
+
+@app.post("/signup", status_code=201)
+def signup(body: SignupRequest):
+    if not create_user(body.username, body.password):
+        raise HTTPException(409, "Username already taken")
+    return {"username": body.username}
 
 
 @app.post("/login")

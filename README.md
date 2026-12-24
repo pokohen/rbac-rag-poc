@@ -5,7 +5,7 @@ JWT 로그인과 권한 등급별 RAG 문서 조회를 보여주는 **교육용*
 1. JWT를 왜 쓸까?
 2. 권한이 없을 때 왜 404를 줄까?
 
-> 문서 내용은 전부 지어낸 가짜이고, 계정도 데모 전용입니다. 실제 서비스에 그대로 쓰지 마세요.
+> 문서 내용은 전부 지어낸 가짜입니다. 실제 서비스에 그대로 쓰지 마세요.
 
 ## 실행 방법
 
@@ -30,9 +30,26 @@ uvicorn app.main:app --env-file .env
 
 ### 둘러보기
 
-브라우저에서 http://127.0.0.1:8000 을 열면 사용자 화면이 나옵니다. 계정을 바꿔 가며 같은 질문을 하고 `reorg-plan` 문서를 열어 보세요. API를 직접 눌러 보려면 http://127.0.0.1:8000/docs 를 여세요. 테스트는 `python -m pytest`로 실행합니다.
+브라우저에서 http://127.0.0.1:8000 을 열면 사용자 화면이 나옵니다. 등급을 바꿔 가며 같은 질문을 하고 `reorg-plan` 문서를 열어 보세요. API를 직접 눌러 보려면 http://127.0.0.1:8000/docs 를 여세요. 테스트는 `python -m pytest`로 실행합니다.
 
-### 데모 계정 (데모 전용 비밀번호)
+### 계정 만들기
+
+화면에서 **회원가입**하면 계정이 SQLite 파일 `app.db`에 저장됩니다(커밋되지 않습니다). 비밀번호는 원문이 아니라 argon2 해시로 저장됩니다.
+
+가입하면 항상 1 일반 등급입니다. 등급은 서버를 관리하는 사람만 터미널에서 바꿀 수 있고, 다시 로그인하면 적용됩니다.
+
+```bash
+python -m app.manage list
+python -m app.manage set-level <아이디> exec   # staff(1 일반), lead(2 팀장), exec(3 임원)
+```
+
+### (선택) 데모 계정
+
+아래 curl 예시를 따라 하려면 데모 계정을 넣으세요. **비밀번호가 여기 공개되어 있으니 실제 서비스에서는 절대 만들지 마세요.**
+
+```bash
+python -m app.manage seed-demo
+```
 
 | 아이디 | 비밀번호 | 등급 |
 |---|---|---|
@@ -40,11 +57,9 @@ uvicorn app.main:app --env-file .env
 | `lead` | `demo-lead-pw` | 2 팀장 |
 | `exec` | `demo-exec-pw` | 3 임원 |
 
-코드에는 비밀번호 원문이 아니라 argon2 해시만 있습니다. 비밀번호를 이렇게 공개해도 되는 것은 가짜 데이터만 있는 데모이기 때문입니다.
-
 ## curl로 따라 하기
 
-서버를 켜 둔 채 다른 터미널에서 실행하세요.
+데모 계정을 넣고(`python -m app.manage seed-demo`), 서버를 켜 둔 채 다른 터미널에서 실행하세요.
 
 ```bash
 # 1. 로그인해서 토큰 받기
@@ -127,13 +142,14 @@ JWT는 서버가 **서명한 출입증**입니다.
 
 | 파일 | 내용 |
 |---|---|
-| [app/users.py](app/users.py) | 등급과 데모 계정 |
-| [app/auth.py](app/auth.py) | 비밀번호 확인, JWT 발급과 검증 |
+| [app/users.py](app/users.py) | 등급, 계정 저장(SQLite), 비밀번호 확인 |
+| [app/manage.py](app/manage.py) | 등급 변경, 데모 계정 (터미널 전용) |
+| [app/auth.py](app/auth.py) | JWT 발급과 검증 |
 | [app/documents.py](app/documents.py) | 가짜 문서 청크 |
 | [app/search.py](app/search.py) | 권한 필터와 검색 |
 | [app/answer.py](app/answer.py) | 근거로 답변 만들기 (Claude 또는 이어 붙이기) |
-| [app/main.py](app/main.py) | API 4개와 화면 연결 |
-| [app/index.html](app/index.html) | 사용자 화면 (로그인, 질문, 문서 열기) |
+| [app/main.py](app/main.py) | API 5개와 화면 연결 |
+| [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 
-로그인 시도 횟수 제한, 토큰 갱신, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.
+로그인·가입 횟수 제한, 이메일 확인, 비밀번호 재설정, 토큰 갱신, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

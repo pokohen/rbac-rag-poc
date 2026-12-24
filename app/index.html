@@ -48,18 +48,17 @@
   </header>
 
   <section id="login">
-    <h2>로그인</h2>
+    <h2 id="login-title"></h2>
+    <p class="muted" id="signup-help">아이디는 영문 소문자, 숫자, 밑줄(_)로 3~32자, 비밀번호는 8자 이상입니다. 가입하면 일반 등급으로 시작합니다.</p>
     <form id="login-form">
       <label>아이디 <input name="username" autocomplete="username" required></label>
       <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
-      <button>로그인</button>
+      <button id="login-button"></button>
     </form>
     <p class="error" id="login-error" role="alert"></p>
-    <p class="muted">데모 계정으로 채우기 (가짜 데이터 전용)</p>
     <div class="row">
-      <button class="plain" data-demo="staff">일반</button>
-      <button class="plain" data-demo="lead">팀장</button>
-      <button class="plain" data-demo="exec">임원</button>
+      <span class="muted" id="switch-text"></span>
+      <button class="plain" id="switch" type="button"></button>
     </div>
   </section>
 
@@ -89,6 +88,20 @@ const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
 
 // 토큰은 이 변수에만 둡니다. 새로고침하면 사라져 다시 로그인해야 합니다.
 let token = null;
+let signingUp = false;
+
+// 로그인과 회원가입은 같은 입력 칸을 씁니다. 형식 검사는 가입할 때만 합니다.
+function setSignup(on) {
+  signingUp = on;
+  const { username, password } = $("login-form").elements;
+  $("login-title").textContent = $("login-button").textContent = on ? "회원가입" : "로그인";
+  $("switch-text").textContent = on ? "이미 계정이 있나요?" : "계정이 없나요?";
+  $("switch").textContent = on ? "로그인" : "회원가입";
+  $("signup-help").hidden = !on;
+  username.pattern = on ? "[a-z0-9_]{3,32}" : ".*";
+  password.minLength = on ? 8 : 0;
+  password.autocomplete = on ? "new-password" : "current-password";
+}
 
 async function api(path, body) {
   const headers = {};
@@ -154,7 +167,15 @@ function onSubmit(formId, resultId, waiting, handle) {
 }
 
 onSubmit("login-form", "login-error", "", async (form, result) => {
-  const { status, data } = await api("/login", Object.fromEntries(form));
+  const account = Object.fromEntries(form);
+  if (signingUp) {
+    const { status } = await api("/signup", account);
+    if (status !== 201) {
+      result.textContent = status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
+      return;
+    }
+  }
+  const { status, data } = await api("/login", account);
   if (status !== 200) {
     result.textContent = "아이디 또는 비밀번호가 맞지 않습니다.";
     return;
@@ -163,6 +184,7 @@ onSubmit("login-form", "login-error", "", async (form, result) => {
   const { sub, level } = readPayload(token);
   $("who").textContent = `${sub} · ${LEVEL_NAMES[level]}`;
   $("login-form").reset();
+  setSignup(false);
   $("login").hidden = true;
   $("app").hidden = $("account").hidden = false;
 });
@@ -190,13 +212,11 @@ onSubmit("doc-form", "doc-result", "여는 중…", async (form, result) => {
 });
 
 $("logout").addEventListener("click", () => showLogin());
-for (const button of document.querySelectorAll("[data-demo]")) {
-  button.addEventListener("click", () => {
-    const form = $("login-form");
-    form.username.value = button.dataset.demo;
-    form.password.value = `demo-${button.dataset.demo}-pw`;
-  });
-}
+$("switch").addEventListener("click", () => {
+  $("login-error").textContent = "";
+  setSignup(!signingUp);
+});
+setSignup(false);
 </script>
 </body>
 </html>

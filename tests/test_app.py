@@ -1,5 +1,6 @@
 import base64
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -13,7 +14,7 @@ from app import answer
 from app.auth import ALGORITHM, JWT_SECRET, TOKEN_LIFETIME
 from app.documents import CHUNKS
 from app.main import app
-from app.users import USERS
+from app.users import DB_PATH, Level, set_level
 
 client = TestClient(app)
 
@@ -56,8 +57,61 @@ def b64(data):
 
 
 def test_passwords_are_stored_as_hashes():
-    for user in USERS.values():
-        assert user.password_hash.startswith("$argon2id$")
+    db = sqlite3.connect(DB_PATH)
+    hashes = [row[0] for row in db.execute("SELECT password_hash FROM users")]
+    db.close()
+    assert len(hashes) >= 3
+    assert all(h.startswith("$argon2id$") for h in hashes)
+
+
+def signup(username, password="my-password-1", **extra):
+    return client.post(
+        "/signup", json={"username": username, "password": password, **extra}
+    )
+
+
+def level_after_login(username, password="my-password-1"):
+    response = client.post("/login", json={"username": username, "password": password})
+    assert response.status_code == 200
+    return jwt.decode(response.json()["access_token"], JWT_SECRET, [ALGORITHM])["level"]
+
+
+def test_signup_is_always_staff_even_if_level_is_sent():
+    assert signup("newbie", level=3).status_code == 201
+    assert level_after_login("newbie") == Level.STAFF
+
+
+def test_duplicate_signup_changes_nothing():
+    assert signup("taken").status_code == 201
+    assert signup("taken", "another-password").status_code == 409
+    old = client.post("/login", json={"username": "taken", "password": "my-password-1"})
+    new = client.post("/login", json={"username": "taken", "password": "another-password"})
+    assert (old.status_code, new.status_code) == (200, 401)
+
+
+@pytest.mark.parametrize(
+    "username, password",
+    [("ab", "my-password-1"), ("Has Space", "my-password-1"), ("shortpw", "1234567")],
+)
+def test_invalid_signup_is_rejected(username, password):
+    assert signup(username, password).status_code == 422
+
+
+def test_level_change_applies_from_next_login():
+    signup("promoted")
+    old_token = client.post(
+        "/login", json={"username": "promoted", "password": "my-password-1"}
+    ).json()["access_token"]
+    assert set_level("promoted", Level.EXEC)
+    # README의 'JWT의 한계': 이미 발급한 토큰은 만료될 때까지 옛 등급 그대로입니다.
+    assert client.get("/documents/reorg-plan", headers=auth(old_token)).status_code == 404
+    assert level_after_login("promoted") == Level.EXEC
+
+
+def test_sql_injection_does_not_log_in():
+    for username in ("exec' --", "' OR '1'='1"):
+        response = client.post("/login", json={"username": username, "password": "x"})
+        assert response.status_code == 401
 
 
 def test_wrong_password_and_unknown_user_look_the_same():
