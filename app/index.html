@@ -67,6 +67,7 @@
   footer { padding:13px; border-top:1px solid var(--line) }
   footer .avatar { position:relative }
   footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:#6aa51a; border:3px solid var(--side); width:9px; height:9px; border-radius:50% }
+  #level { font-size:12px; color:var(--muted) }
   #logout { font-size:12px; padding:6px; flex:none; color:var(--muted) }
   .mobile,#shade { display:none }
 
@@ -136,6 +137,12 @@
   .guide p { margin-top:4px }
   .guide a { color:var(--green) }
 
+  /* 회원 관리 (관리자) */
+  #members { flex:1; overflow:auto; padding:16px 22px }
+  #member-list { max-width:520px; margin-top:12px }
+  #member-list label,#member-list .row { display:flex; align-items:center; gap:10px; min-height:46px; border-top:1px solid var(--line); font-size:14px }
+  select { font:inherit; color:inherit; background:var(--paper); border:1px solid #b3bf9c; border-radius:6px; padding:6px 8px }
+
   /* 실행 기록 (관리자) */
   #traces { flex:1; overflow:auto; padding:16px 22px }
   #traces details { max-width:900px; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:9px 14px }
@@ -185,12 +192,13 @@
     <nav aria-label="메뉴">
       <button class="row" id="new-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새로 만들기</button>
       <button class="row" id="trace-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>실행 기록</button>
+      <button class="row" id="member-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8m3 4c2 1 3 2 3 5"/></svg>회원 관리</button>
       <h2 id="chats-title">내 대화</h2>
       <div id="chat-list"></div>
     </nav>
     <footer>
       <span class="avatar" id="initial" aria-hidden="true"></span>
-      <div class="grow"><strong id="who"></strong></div>
+      <div class="grow"><strong id="who"></strong><div id="level" role="status"></div></div>
       <button id="logout">로그아웃</button>
     </footer>
   </aside>
@@ -206,6 +214,11 @@
       <div id="eval-list"></div>
       <p id="trace-status" role="status"></p>
       <div id="trace-list"></div>
+    </section>
+    <section id="members" aria-labelledby="place" hidden>
+      <p class="muted">등급을 바꾸면 그 회원의 다음 질문부터 바로 적용됩니다. 관리자 지정은 서버의 터미널에서만 할 수 있습니다.</p>
+      <p id="member-status" role="status"></p>
+      <div id="member-list"></div>
     </section>
     <div id="chat">
     <div id="messages" tabindex="0" role="log" aria-label="대화 내역"></div>
@@ -325,9 +338,9 @@ function showLogin(message = "") {
   $("clear").disabled = $("clear-confirm").disabled = false;
   chats = [];
   current = null;
-  $("trace-channel").hidden = true;
+  $("trace-channel").hidden = $("member-channel").hidden = true;
   setMenu(false);
-  for (const id of ["messages", "chat-list", "who", "initial", "trace-list", "trace-status", "eval-list"]) {
+  for (const id of ["messages", "chat-list", "who", "initial", "level", "trace-list", "trace-status", "eval-list", "member-list", "member-status"]) {
     $(id).replaceChildren();
   }
   for (const form of document.forms) {
@@ -352,12 +365,11 @@ async function showApp() {
 
   const started = session;
   try {
-    const [list, runs] = await Promise.all([api("/chats"), api("/admin/runs")]);
+    const [list, me] = await Promise.all([api("/chats"), api("/me")]);
     if (started !== session) return;
     if (list.status === 401) return showLogin(EXPIRED);
-    if (list.status !== 200) return showLogin(OFFLINE);
-    // 메뉴를 숨기는 것은 편의일 뿐입니다. 관리자가 아니면 서버가 404로 막습니다.
-    $("trace-channel").hidden = runs.status !== 200;
+    if (list.status !== 200 || me.status !== 200) return showLogin(OFFLINE);
+    showLevel(me.data);
     chats = list.data.map(makeChat);
   } catch {
     if (started === session) showLogin(OFFLINE);
@@ -366,6 +378,20 @@ async function showApp() {
   $("ask-form").elements.question.disabled = false;
   if (chats.length) openChat(chats[0]);
   else newChat();
+}
+
+// 화면에 보여주기만 합니다. 이 값을 고쳐도 질문 수와 관리자 기능은 서버가 막습니다.
+function showLevel({ level, questions_left }) {
+  $("level").textContent = `${level} · ` + (questions_left === null ? "제한 없음" : `오늘 ${questions_left}개 남음`);
+  $("trace-channel").hidden = $("member-channel").hidden = level !== "관리자";
+}
+
+async function refreshLevel() {
+  const started = session;
+  try {
+    const { status, data } = await api("/me");
+    if (started === session && status === 200) showLevel(data);
+  } catch { /* 다음 질문 뒤에 다시 받습니다. */ }
 }
 
 onSubmit("login-form", async (form) => {
@@ -525,7 +551,10 @@ onSubmit("ask-form", async (form) => {
   } catch {
     if (session === askedWith) reply.querySelector("p").textContent = OFFLINE;
   } finally {
-    if (session === askedWith) $("clear").disabled = false;
+    if (session === askedWith) {
+      $("clear").disabled = false;
+      refreshLevel();
+    }
   }
   if (session === askedWith) reply.scrollIntoView({ block: "nearest" });
 });
@@ -556,9 +585,11 @@ async function findProducts(chat, question, reply, askedWith) {
   if (session !== askedWith) return;
   if (response.status === 401) return showLogin(EXPIRED);
   if (response.status !== 200) {
-    text.textContent = {
+    const { detail } = await response.json();
+    if (session !== askedWith) return;
+    text.textContent = detail === "Daily question limit exceeded" ? "오늘 할 수 있는 질문을 모두 쓰셨어요. 오전 9시에 다시 채워져요." : {
       404: "다른 창에서 지운 대화예요. '새로 만들기'를 눌러 다시 질문해 주세요.",
-      429: "오늘 쓸 수 있는 양을 모두 썼어요. 내일 오전 9시 이후에 다시 이용해 주세요.",
+      429: "오늘 서비스 전체가 쓸 수 있는 양을 모두 썼어요. 오전 9시 이후에 다시 이용해 주세요.",
       503: "서버에 Claude 키가 설정되어 있지 않아요. 관리자에게 알려 주세요.",
     }[response.status] ?? "질문을 처리하지 못했습니다.";
     return;
@@ -581,7 +612,7 @@ async function findProducts(chat, question, reply, askedWith) {
         if (chat.id === null) {
           Object.assign(chat, event.chat);
           chats.unshift(chat);
-          show($("chat").hidden ? "traces" : "products");
+          show(view);
         }
       } else {
         const again = event.attempt > 1;
@@ -696,16 +727,22 @@ $("clear-confirm").onclick = async () => {
   }
 };
 
-// --- 화면 바꾸기와 실행 기록 (관리자만) ---
+// --- 화면 바꾸기, 실행 기록과 회원 관리 (관리자만) ---
 
-function show(view) {
-  const traces = view === "traces";
-  $("chat").hidden = traces;
-  $("traces").hidden = !traces;
-  $("clear").hidden = traces || current.id === null;
-  $("place").textContent = traces ? "실행 기록" : current.title;
-  $("place-help").textContent = traces ? "상품 찾기의 단계별 시간과 비용" : "스킨케어 상품 찾기";
-  $("trace-channel").setAttribute("aria-current", traces ? "page" : "false");
+let view = "products"; // 지금 보고 있는 화면: products, traces, members
+
+function show(next) {
+  view = next;
+  $("chat").hidden = view !== "products";
+  $("traces").hidden = view !== "traces";
+  $("members").hidden = view !== "members";
+  $("clear").hidden = view !== "products" || current.id === null;
+  $("place").textContent = { products: current.title, traces: "실행 기록", members: "회원 관리" }[view];
+  $("place-help").textContent = {
+    products: "스킨케어 상품 찾기", traces: "상품 찾기의 단계별 시간과 비용", members: "회원 등급 바꾸기",
+  }[view];
+  $("trace-channel").setAttribute("aria-current", view === "traces" ? "page" : "false");
+  $("member-channel").setAttribute("aria-current", view === "members" ? "page" : "false");
   drawChats();
 }
 
@@ -773,6 +810,59 @@ $("trace-channel").onclick = () => {
   setMenu(false);
   show("traces");
   loadTraces();
+};
+
+async function loadMembers() {
+  const started = session;
+  $("member-status").textContent = "불러오는 중…";
+  try {
+    const { status, data } = await api("/admin/members");
+    if (started !== session) return;
+    if (status === 401) return showLogin(EXPIRED);
+    if (status !== 200) return show("products");
+    $("member-status").textContent = `모두 ${data.length}명`;
+    $("member-list").replaceChildren();
+    for (const member of data) addMember(member);
+  } catch {
+    if (started === session) $("member-status").textContent = OFFLINE;
+  }
+}
+
+function addMember({ username, level }) {
+  if (level === "관리자") {
+    const row = add($("member-list"), "div", "", "row");
+    add(row, "span", username, "grow");
+    return add(row, "span", level, "badge");
+  }
+  const row = add($("member-list"), "label");
+  add(row, "span", username, "grow");
+  const select = add(row, "select");
+  for (const name of ["일반", "골드"]) add(select, "option", name);
+  select.value = level;
+  select.onchange = async () => {
+    const started = session;
+    select.disabled = true;
+    try {
+      const { status } = await api(`/admin/members/${encodeURIComponent(username)}`, { level: select.value }, "PUT");
+      if (started !== session) return;
+      if (status === 401) return showLogin(EXPIRED);
+      if (status !== 204) throw new Error(status);
+      level = select.value;
+      $("member-status").textContent = `${username} 회원을 ${level} 등급으로 바꿨습니다.`;
+    } catch {
+      if (started !== session) return;
+      select.value = level; // 바뀌지 않았으므로 화면도 되돌립니다.
+      $("member-status").textContent = `${username} 회원의 등급을 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.`;
+    } finally {
+      select.disabled = false;
+    }
+  };
+}
+
+$("member-channel").onclick = () => {
+  setMenu(false);
+  show("members");
+  loadMembers();
 };
 
 // 작은 화면에서 메뉴가 열리면 뒤쪽 대화로 키보드 포커스가 넘어가지 않습니다.

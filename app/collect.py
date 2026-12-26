@@ -78,7 +78,7 @@ class Researcher:
         self.spent = 0.0
         self.input_tokens = self.output_tokens = 0
         self.reserved = 0.0  # 지금 돌고 있는 요청들이 쓸 돈
-        self.lock = threading.Lock()
+        self.changed = threading.Condition()  # 위의 숫자들을 지키는 잠금
 
     def ask(self, prompt: str, **search_options) -> tuple[object, set[str]]:
         """(답변의 JSON, 검색 결과에 실제로 나온 주소들). JSON이 없으면 None."""
@@ -105,22 +105,25 @@ class Researcher:
         return parse_json("".join(b.text for b in response.content if b.type == "text")), urls
 
     def call(self, **request):
-        """동시에 도는 요청까지 합쳐도 한도 안일 때만 부릅니다."""
-        with self.lock:
-            if self.spent + self.reserved + MAX_CALL_COST > self.budget:
-                raise BudgetExceeded
+        """동시에 도는 요청까지 합쳐도 한도 안일 때만 부릅니다. 남이 떼어 둔 돈 때문에 모자라면 끝나기를 기다립니다."""
+        with self.changed:
+            while self.spent + self.reserved + MAX_CALL_COST > self.budget:
+                if not self.reserved:  # 기다려도 돌아올 돈이 없습니다.
+                    raise BudgetExceeded
+                self.changed.wait()
             self.reserved += MAX_CALL_COST
         response = None
         try:
             response = self.client.messages.create(**request)
             return response
         finally:
-            with self.lock:
-                self.reserved -= MAX_CALL_COST
+            with self.changed:
+                self.reserved = max(0.0, round(self.reserved - MAX_CALL_COST, 6))  # 소수 오차가 남으면 끝없이 기다립니다.
                 if response:
                     self.spent += call_cost(response.usage)
                     self.input_tokens += response.usage.input_tokens
                     self.output_tokens += response.usage.output_tokens
+                self.changed.notify_all()
 
 
 def call_cost(usage) -> float:

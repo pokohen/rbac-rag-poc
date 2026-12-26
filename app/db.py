@@ -16,6 +16,17 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS admins (
     username TEXT PRIMARY KEY REFERENCES users (username)
 );
+-- 골드 회원. admins에도 여기에도 없으면 일반 회원입니다.
+CREATE TABLE IF NOT EXISTS gold_members (
+    username TEXT PRIMARY KEY REFERENCES users (username)
+);
+-- 회원마다 하루에 한 질문 수
+CREATE TABLE IF NOT EXISTS question_counts (
+    username TEXT NOT NULL REFERENCES users (username),
+    day      TEXT NOT NULL,       -- UTC 날짜
+    count    INTEGER NOT NULL,
+    PRIMARY KEY (username, day)
+);
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     token_hash TEXT PRIMARY KEY,  -- 원문은 사용자의 쿠키에만 있습니다
     username   TEXT NOT NULL REFERENCES users (username),

@@ -126,6 +126,9 @@ def test_bad_token_is_401_everywhere(headers):
         client.delete("/chats/1", headers=headers),
         client.get("/admin/runs", headers=headers),
         client.get("/admin/evaluation", headers=headers),
+        client.get("/me", headers=headers),
+        client.get("/admin/members", headers=headers),
+        client.put("/admin/members/member", json={"level": "골드"}, headers=headers),
     ]
     for response in responses:
         assert response.status_code == 401
@@ -136,7 +139,7 @@ def test_bad_token_is_401_everywhere(headers):
 # --- 관리자 ---
 
 
-@pytest.mark.parametrize("path", ["/admin/runs", "/admin/evaluation"])
+@pytest.mark.parametrize("path", ["/admin/runs", "/admin/evaluation", "/admin/members"])
 def test_admin_pages_look_missing_to_members(path):
     headers = auth(member_token())
     denied, missing = client.get(path, headers=headers), client.get("/no-such-page", headers=headers)

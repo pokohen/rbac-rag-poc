@@ -1,4 +1,7 @@
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -91,10 +94,35 @@ def test_stops_at_the_budget():
 
 
 def test_running_requests_count_toward_the_budget():
-    asker = researcher(reply("[]"), budget=0.06)
-    asker.reserved = 0.05  # 다른 요청 하나가 아직 돌고 있습니다.
-    with pytest.raises(collect.BudgetExceeded):
-        asker.ask("질문")
+    """한도에 두 개까지만 들어가면, 한꺼번에 다섯을 물어도 두 개씩 돌고 모두 답을 받습니다."""
+    running, most, lock = 0, 0, threading.Lock()
+
+    def create(**_):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return reply("[]")
+
+    asker = Researcher(SimpleNamespace(messages=SimpleNamespace(create=create)), 0.12)
+    with ThreadPoolExecutor(5) as pool:
+        answers = list(pool.map(asker.ask, ["질문"] * 5))
+    assert len(answers) == 5 and most == 2
+    assert asker.reserved == 0
+
+
+def test_waiting_requests_stop_when_the_money_runs_out():
+    def create(**_):
+        time.sleep(0.02)
+        return reply("[]")
+
+    asker = Researcher(SimpleNamespace(messages=SimpleNamespace(create=create)), 0.06)
+    with ThreadPoolExecutor(3) as pool:
+        jobs = [pool.submit(asker.ask, "질문") for _ in range(3)]
+    assert sorted(type(job.exception()).__name__ for job in jobs) == ["BudgetExceeded", "BudgetExceeded", "NoneType"]
 
 
 def test_unfinished_answer_is_not_used():
