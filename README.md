@@ -202,6 +202,32 @@ flowchart TD
 
 권한이 없어서 못 찾은 경우에도 "답을 찾지 못했습니다"라고만 답합니다. 404와 같은 이유입니다. 화면에서는 이때 사내 문서만 답하도록 일부러 줄인 도우미라고 알리고 예시 질문을 보여주는데, 이 안내도 엉뚱한 질문일 때와 똑같습니다.
 
+## 상품 찾기: LangGraph 멀티 에이전트
+
+왼쪽의 **상품 찾기**에서 "민감성 피부인데 2만 원대 수분크림 추천해줘"처럼 물으면, 모아 둔 올리브영 스킨케어 상품에서 최대 3개를 골라 카드로 보여줍니다. 올리브영 공식 서비스가 아니며, 상품 정보는 이 저장소에 들어 있지 않습니다. 처음에는 직접 모아야 합니다(`python -m app.collect`, 100개에 약 4달러).
+
+```mermaid
+flowchart TD
+    Q[질문] --> U[조건 분석<br>Claude]
+    U -- 진료가 필요하거나 범위 밖 --> E[안내하고 끝]
+    U --> S[검색<br>코드: 조건으로 거르고 성분 문서로 순위 매기기]
+    S -- 맞는 상품 없음 --> E
+    S --> R[추천<br>Claude: 상품 + 성분 문서로 이유 쓰기]
+    R --> P[정보 보충<br>Claude 웹 검색: 하루 지난 가격만]
+    P --> V[검증<br>코드: 조건 / Claude: 이유]
+    V -- 상품이 조건과 다름 --> S
+    V -- 이유가 근거와 다름 --> R
+    V -- 통과 또는 2번 다시 함 --> C[추천 카드]
+```
+
+- **다음 단계는 코드가 정합니다.** 다시 하기는 2번, 질문 하나에 0.25달러까지입니다. 60초가 지나면 더 다시 하지 않습니다([app/finder.py](app/finder.py)).
+- **성분 문서는 두 번 쓰입니다.** 순위를 매길 때는 코드가 점수로 쓰고([app/matching.py](app/matching.py)), 이유를 쓸 때는 Claude가 근거로 읽습니다.
+- **확인하지 못한 것은 보여주지 않습니다.** 끝까지 검증을 통과하지 못한 추천 이유는 빼고, 모르는 정보는 "확인 안 됨"이라고 씁니다.
+- **실행 기록(트레이싱):** 단계마다 시간, 토큰, 비용, 결과를 저장합니다([app/traces.py](app/traces.py)). 관리자는 **실행 기록**에서 볼 수 있고, 누가 물었는지는 나오지 않습니다. 사용자가 대화를 지우면 함께 지워집니다.
+- 상품 번호나 이유를 Claude가 지어내도 화면에 나오지 않도록, 후보에 없는 상품은 코드가 버립니다.
+
+여기서는 Claude Haiku 5.5를 씁니다. 질문과 앞 질문 3개, 후보 상품 정보가 Anthropic API로 전송됩니다. 화장품 정보일 뿐 의학적 조언이 아닙니다.
+
 ## 대화 기록
 
 질문과 답변은 아이디별로 `app.db`에 저장되고, 다시 로그인하면 이어서 보입니다. 질문을 다시 쓸 때 최근 대화 5개를 참고하므로 "그건 언제야?" 같은 질문도 이해할 수 있습니다. 화면 오른쪽 위의 **대화 지우기**로 내 기록을 모두 지울 수 있습니다.
@@ -218,9 +244,12 @@ flowchart TD
 | [app/auth.py](app/auth.py) | JWT 발급과 검증 |
 | [app/sessions.py](app/sessions.py) | refresh 토큰으로 로그인 유지 |
 | [app/documents.py](app/documents.py) | 가짜 문서 14개 (청크 52개) |
-| [app/ingredients.py](app/ingredients.py) | 화장품 성분 문서 34개와 출처 (상품 찾기 기능 준비 중) |
+| [app/ingredients.py](app/ingredients.py) | 화장품 성분 문서 34개와 출처 |
 | [app/products.py](app/products.py) | 상품 정보와 출처 저장 (products.db, 저장소에는 올리지 않음) |
 | [app/collect.py](app/collect.py) | 웹 검색으로 상품 수집 (터미널 전용, 요금 한도 있음) |
+| [app/matching.py](app/matching.py) | 조건에 맞는 상품 거르기, 성분 문서로 순위 매기기 |
+| [app/finder.py](app/finder.py) | 상품 찾기의 LangGraph 흐름과 네 에이전트 |
+| [app/traces.py](app/traces.py) | 상품 찾기의 단계별 시간, 토큰, 비용 기록 |
 | [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
 | [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
 | [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |
@@ -229,9 +258,10 @@ flowchart TD
 | [app/history.py](app/history.py) | 아이디별 대화 기록 |
 | [app/limits.py](app/limits.py) | 로그인과 회원가입 시도 횟수 제한 (IP마다 1분에 10번) |
 | [app/main.py](app/main.py) | API와 화면 연결 |
-| [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
+| [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기, 상품 찾기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 | [tests/test_ingredients.py](tests/test_ingredients.py) | 성분 문서의 출처와 이름 찾기 확인 |
 | [tests/test_collect.py](tests/test_collect.py) | 지어낸 상품과 출처 거르기, 요금 한도 확인 |
+| [tests/test_finder.py](tests/test_finder.py) | 상품 조건, 다시 하기, 검증, 실행 기록 확인 |
 
 이메일 확인, 비밀번호 재설정, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

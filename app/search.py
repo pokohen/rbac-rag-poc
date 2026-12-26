@@ -49,7 +49,7 @@ def bm25_search(question: str, chunks: list[Chunk]) -> list[Chunk]:
     return top([pair for pair in scored if pair[0] > 0], CANDIDATES)
 
 
-@lru_cache
+@lru_cache(maxsize=2000)  # 사내 문서와 상품 설명이 모두 들어갈 만큼
 def chunk_vector(text: str) -> list[float]:
     return models.embed(text)
 

@@ -44,3 +44,32 @@ def delete_messages(user: User) -> None:
     """내 기록을 모두 지웁니다. 등급이 내려가 지금은 보이지 않는 기록도 함께 지웁니다."""
     with connect() as db:
         db.execute("DELETE FROM messages WHERE username = ?", (user.username,))
+
+
+# --- 상품 찾기의 대화. 상품 정보는 등급과 상관없이 모두 볼 수 있어 등급을 저장하지 않습니다. ---
+
+
+def save_product_message(username: str, question: str, result: dict) -> None:
+    with connect() as db:
+        db.execute(
+            "INSERT INTO product_messages (username, question, result) VALUES (?, ?, ?)",
+            (username, question, json.dumps(result, ensure_ascii=False)),
+        )
+
+
+def recent_product_messages(username: str, limit: int) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT question, result, created_at FROM product_messages"
+            " WHERE username = ? ORDER BY id DESC LIMIT ?",
+            (username, limit),
+        ).fetchall()
+    return [
+        {"question": q, "result": json.loads(result), "created_at": at}
+        for q, result, at in reversed(rows)
+    ]
+
+
+def delete_product_messages(username: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM product_messages WHERE username = ?", (username,))

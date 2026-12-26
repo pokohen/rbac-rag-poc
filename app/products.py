@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS product_facts (
     checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (goods_no, field)
 );
+CREATE TABLE IF NOT EXISTS price_checks (  -- 찾지 못했어도 남겨, 같은 상품을 질문마다 다시 찾지 않습니다
+    goods_no   TEXT PRIMARY KEY REFERENCES products (goods_no),
+    checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 SHOP_FIELDS = ("price", "list_price", "rating", "review_count", "size")
@@ -101,3 +105,20 @@ def load_products(only_undetailed: bool = False) -> list[Product]:
             (0 if only_undetailed else 1,),
         ).fetchall()
     return [Product(*row, facts=facts.get(row[0], {})) for row in rows]
+
+
+def save_price_check(goods_no: str) -> None:
+    with connect() as db:
+        db.execute("INSERT OR REPLACE INTO price_checks (goods_no) VALUES (?)", (goods_no,))
+
+
+def needs_price_check(product: Product) -> bool:
+    """가격을 확인한 지 하루가 넘었는지. 하루 안에 찾아봤다면, 못 찾았더라도 다시 찾지 않습니다."""
+    known = product.facts["price"].checked_at if "price" in product.facts else ""
+    with connect() as db:
+        (recent,) = db.execute(
+            "SELECT ? > datetime('now', '-1 day') OR EXISTS (SELECT 1 FROM price_checks"
+            " WHERE goods_no = ? AND checked_at > datetime('now', '-1 day'))",
+            (known, product.goods_no),
+        ).fetchone()
+    return not recent

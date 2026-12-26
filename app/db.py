@@ -1,4 +1,4 @@
-"""SQLite 연결. 계정, 대화 기록, 암호화한 API 키, 로그인 상태를 app.db 파일 하나에 저장합니다."""
+"""SQLite 연결. 계정, 대화 기록, 암호화한 API 키, 로그인 상태, 실행 기록을 app.db 파일 하나에 저장합니다."""
 
 import os
 import sqlite3
@@ -34,6 +34,34 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     token_hash TEXT PRIMARY KEY,  -- 원문은 사용자의 쿠키에만 있습니다
     username   TEXT NOT NULL REFERENCES users (username),
     expires_at INTEGER NOT NULL   -- 유닉스 시각(초)
+);
+-- 상품 찾기: 대화 기록, 실행 기록, 실행 한 번 안의 단계들
+CREATE TABLE IF NOT EXISTS product_messages (
+    id         INTEGER PRIMARY KEY,
+    username   TEXT NOT NULL REFERENCES users (username),
+    question   TEXT NOT NULL,
+    result     TEXT NOT NULL,     -- 화면에 보여준 답과 카드(JSON)
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS runs (
+    id         INTEGER PRIMARY KEY,
+    username   TEXT NOT NULL REFERENCES users (username),
+    question   TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    ms         INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS steps (
+    id            INTEGER PRIMARY KEY,
+    run_id        INTEGER NOT NULL REFERENCES runs (id),
+    name          TEXT NOT NULL,
+    attempt       INTEGER NOT NULL,
+    ms            INTEGER NOT NULL,
+    input_tokens  INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cost          REAL NOT NULL,  -- 달러
+    result        TEXT NOT NULL,  -- 단계의 결과 요약(JSON)
+    error         TEXT NOT NULL
 );
 """
 

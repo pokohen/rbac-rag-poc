@@ -49,7 +49,7 @@
   nav { flex:1; overflow:auto; padding:14px 10px }
   nav button { width:100%; padding:5px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
   nav button[aria-current="page"] { background:#363353; color:#f3f1ff; font-weight:650 }
-  #channel svg,#room-channel svg,#topic { color:var(--purple) }
+  nav>button svg,#topic { color:var(--purple) }
   #doc-heading { margin:22px 10px 8px; font-size:12px; color:var(--muted) }
   #doc-list svg { width:17px; color:#979aae }
   footer { padding:13px; background:#13141b }
@@ -68,7 +68,7 @@
   #clear-dialog .row { justify-content:flex-end }
   .description { border-left:1px solid #464753; padding-left:14px; margin-left:5px; font-size:13px }
   #messages { flex:1; overflow:auto; padding:16px 0 }
-  #stream { min-height:100%; display:flex; flex-direction:column; justify-content:flex-end }
+  .stream { min-height:100%; display:flex; flex-direction:column; justify-content:flex-end }
   article { display:flex; gap:12px; padding:9px 22px }
   article:hover { background:#0001 }
   article .avatar { margin-top:3px }
@@ -112,6 +112,30 @@
     #ask-form { margin:0 10px 10px; padding-left:10px }
     #ask-form>svg { display:none }
   }
+  /* 상품 카드 */
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; margin-top:10px; max-width:1000px }
+  .card { display:flex; flex-direction:column; gap:7px; background:#1a1b23; border:1px solid var(--line); border-radius:10px; padding:13px 15px }
+  .card h3 { margin:0; font-size:15px }
+  .card .price { font-size:17px; font-weight:700 }
+  .card s { font-size:12px; color:var(--muted) }
+  .card .reason { background:#262540; border-radius:7px; padding:8px 11px }
+  .card dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px }
+  .card dt { color:var(--muted) }
+  .card dd { margin:0 }
+  .card a { color:var(--purple) }
+  .card .shop { margin-top:auto; padding-top:4px; font-weight:600 }
+  .caution { color:#ffd08a; font-size:13px }
+  .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#ced0de }
+
+  /* 실행 기록 (관리자) */
+  #traces { flex:1; overflow:auto; padding:16px 22px }
+  #trace-list details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
+  #trace-list summary { width:auto; color:inherit; font-weight:400 }
+  #trace-list table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px }
+  #trace-list th,#trace-list td { text-align:left; vertical-align:top; padding:5px 10px 5px 0; border-top:1px solid var(--line) }
+  #trace-list td:not(:last-child),#trace-list th { white-space:nowrap }
+  #trace-list details { overflow-x:auto }
+  #trace-list pre { margin:0; min-width:220px; white-space:pre-wrap; font-size:12px; color:var(--muted); max-height:180px; overflow:auto }
   #key-settings { margin:6px 12px; padding:8px; color:#d1cee9; text-align:left }
   #key-dialog { max-width:min(425px,94%) }
   #key-dialog p { margin:12px 0 }
@@ -157,8 +181,10 @@
       <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
     </header>
     <nav aria-label="대화와 문서">
-      <button class="row" id="channel" aria-current="page"><svg aria-hidden="true"><use href="#hash"/></svg>대화</button>
+      <button class="row" id="channel" aria-current="page"><svg aria-hidden="true"><use href="#hash"/></svg>사내 문서</button>
+      <button class="row" id="product-channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></svg>상품 찾기</button>
       <button class="row" id="room-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></svg>비밀 방</button>
+      <button class="row" id="trace-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>실행 기록</button>
       <h2 id="doc-heading">내 문서</h2>
       <div id="doc-list"></div>
     </nav>
@@ -184,8 +210,13 @@
       <p id="room-status" role="status"></p>
       <ul id="room-list"></ul>
     </section>
+    <section id="traces" aria-labelledby="place" hidden>
+      <p class="muted">상품 찾기가 단계마다 쓴 시간과 비용입니다. 누가 물었는지는 저장된 기록에서 보여주지 않습니다.</p>
+      <p id="trace-status" role="status"></p>
+      <div id="trace-list"></div>
+    </section>
     <div id="chat">
-    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div id="stream"></div></div>
+    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div class="stream" id="stream"></div><div class="stream" id="product-stream" hidden></div></div>
     <button id="key-note" class="muted" hidden>질문하려면 내 Claude 키를 등록하세요 ↗</button>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
@@ -201,7 +232,7 @@
 </dialog>
 <dialog id="clear-dialog" aria-labelledby="clear-title">
   <h2 id="clear-title">지난 대화를 모두 지울까요?</h2>
-  <p>내 질문과 답변이 모두 삭제되고 되돌릴 수 없습니다.</p>
+  <p id="clear-help">내 질문과 답변이 모두 삭제되고 되돌릴 수 없습니다.</p>
   <p class="error" role="alert" id="clear-error"></p>
   <div class="row">
     <button class="link" id="clear-cancel">취소</button>
@@ -229,6 +260,8 @@
 const $ = (id) => document.getElementById(id);
 const LEVEL_NAMES = { 1: "일반", 2: "팀장", 3: "임원" };
 const EXAMPLES = ["성과급 지급 기준과 총예산을 알려줘", "재택근무는 며칠까지 돼?", "출장비 한도 알려줘", "휴가는 어떻게 신청해?"];
+const PRODUCT_EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "향료 없는 건성용 크림 있어?", "지성 피부용 3만 원 이하 선크림"];
+const PRODUCT_NOTE = "올리브영 공식 서비스가 아니라 공부용으로 만든 예제예요. 질문과 처리 과정은 서비스 개선을 위해 저장되고, 관리자가 아이디 없이 볼 수 있어요. '대화 지우기'를 누르면 함께 지워져요.";
 const LIMITED = "저는 사내 문서에 있는 내용만 답하도록 일부러 기능을 줄여 둔 도우미예요. 잡담이나 일반 상식은 답하지 못해요. 이런 질문은 어떠세요?";
 const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세요.";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
@@ -344,10 +377,10 @@ function showLogin(message = "") {
   $("key-save").disabled = $("key-input").disabled = false;
   $("key-save").textContent = "등록";
   registered = false;
-  showRoom(false);
-  $("room-channel").hidden = true;
+  show("docs");
+  $("room-channel").hidden = $("trace-channel").hidden = true;
   setMenu(false);
-  for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial", "room-list", "room-status"]) {
+  for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial", "room-list", "room-status", "product-stream", "trace-list", "trace-status"]) {
     $(id).replaceChildren();
   }
   for (const form of document.forms) {
@@ -374,26 +407,34 @@ async function showApp() {
   loadRoom();
   const started = session;
   try {
-    const [history, documents] = await Promise.all([
-      api("/history"), api("/documents"), updateKey("GET"),
+    const [history, documents, searches] = await Promise.all([
+      api("/history"), api("/documents"), api("/products/history"), updateKey("GET"),
     ]);
     if (started !== session) return;
     if (history.status === 401 || documents.status === 401) return showLogin(EXPIRED);
-    if (history.status !== 200 || documents.status !== 200) return showLogin(OFFLINE);
+    if (searches.status === 401) return showLogin(EXPIRED);
+    if ([history, documents, searches].some(({ status }) => status !== 200)) return showLogin(OFFLINE);
     showDocumentList(documents.data);
     for (const message of history.data) {
-      // SQLite 시각은 UTC입니다. Z를 붙여 읽은 뒤 기기의 현지 시각으로 표시합니다.
-      const date = new Date(message.created_at.replace(" ", "T") + "Z");
+      const date = readDate(message.created_at);
       addMessage(message.question, true, date);
       addSources(addMessage(message.answer, false, date), message.sources);
     }
     if (history.data.length) add($("stream"), "p", "여기까지 지난 대화입니다", "muted divider");
+    const products = $("product-stream");
+    for (const message of searches.data) {
+      const date = readDate(message.created_at);
+      addMessage(message.question, true, date, products);
+      showResult(addMessage("", false, date, products), message.result);
+    }
+    if (searches.data.length) add(products, "p", "여기까지 지난 대화입니다", "muted divider");
   } catch {
     if (started === session) showLogin(OFFLINE);
     return;
   }
   $("ask-form").elements.question.disabled = false;
-  greet();
+  greet("docs");
+  greet("products");
 }
 
 onSubmit("login-form", async (form) => {
@@ -425,13 +466,19 @@ onSubmit("login-form", async (form) => {
 
 // --- 대화 ---
 
-function addMessage(text, mine = false, date = new Date()) {
-  const row = add($("stream"), "article", "", mine ? "mine" : "");
+let view = "docs"; // 지금 보고 있는 곳: docs, products, room, traces
+const streamOf = (channel) => $(channel === "products" ? "product-stream" : "stream");
+
+// SQLite 시각은 UTC입니다. Z를 붙여 읽은 뒤 기기의 현지 시각으로 표시합니다.
+const readDate = (text) => new Date(text.replace(" ", "T") + "Z");
+
+function addMessage(text, mine = false, date = new Date(), stream = streamOf(view)) {
+  const row = add(stream, "article", "", mine ? "mine" : "");
   if (mine) add(row, "span", $("initial").textContent, "avatar").setAttribute("aria-hidden", "true");
   else row.append(document.querySelector(".brand .avatar").cloneNode(true));
   const body = add(row, "div", "", "grow");
   const line = add(body, "div", "", "row");
-  add(line, "strong", mine ? $("who").textContent : "문서 도우미");
+  add(line, "strong", mine ? $("who").textContent : stream.id === "stream" ? "문서 도우미" : "상품 도우미");
   add(line, "span", mine ? $("level").textContent : "BOT", "badge");
   const time = add(line, "time", date.toLocaleTimeString("ko-KR", { hour:"numeric", minute:"2-digit" }));
   time.title = date.toLocaleString("ko-KR");
@@ -448,15 +495,23 @@ function addSources(bubble, sources) {
   addChunks(details, sources);
 }
 
-function greet() {
-  addExamples(addMessage(`${$("who").textContent}님, 안녕하세요! 무엇이 궁금하세요?`));
-  if (!registered) askForKey();
+function greet(channel) {
+  const stream = streamOf(channel);
+  const say = (text) => addMessage(text, false, new Date(), stream);
+  if (channel === "products") {
+    const hello = say("피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요.");
+    add(hello, "p", PRODUCT_NOTE, "muted");
+    addExamples(hello, PRODUCT_EXAMPLES);
+  } else {
+    addExamples(say(`${$("who").textContent}님, 안녕하세요! 무엇이 궁금하세요?`));
+  }
+  if (!registered) askForKey(stream);
 }
 
 // 누르면 바로 질문하는 예시 버튼
-function addExamples(bubble) {
+function addExamples(bubble, examples = EXAMPLES) {
   const chips = add(bubble, "div", "", "chips");
-  for (const example of EXAMPLES) {
+  for (const example of examples) {
     add(chips, "button", example, "chip").addEventListener("click", () => {
       if ($("ask-form").querySelector("button").disabled) return;
       $("ask-form").elements.question.value = example;
@@ -466,8 +521,8 @@ function addExamples(bubble) {
   chips.scrollIntoView({ block: "nearest" });
 }
 
-function askForKey() {
-  const reply = addMessage("질문하려면 먼저 내 Claude API 키를 등록해 주세요. 요금은 등록한 내 키로만 나갑니다.");
+function askForKey(stream = streamOf(view)) {
+  const reply = addMessage("질문하려면 먼저 내 Claude API 키를 등록해 주세요. 요금은 등록한 내 키로만 나갑니다.", false, new Date(), stream);
   const chips = add(reply, "div", "", "chips");
   add(chips, "button", "Claude 키 등록하기", "chip").onclick = () => $("key-dialog").showModal();
   chips.scrollIntoView({ block: "nearest" });
@@ -476,13 +531,15 @@ function askForKey() {
 onSubmit("ask-form", async (form) => {
   if (!registered) return askForKey(); // 쓰던 질문은 입력창에 그대로 둡니다.
   const askedWith = session;
+  const findingProducts = view === "products";
   $("clear").disabled = true; // 답변이 저장되기 전에 지우면 그 대화만 남습니다.
   addMessage(form.get("question"), true);
   $("ask-form").reset();
   $("ask-form").elements.question.focus();
-  const reply = addMessage("답변을 쓰고 있어요…");
+  const reply = addMessage(findingProducts ? PROGRESS.시작 : "답변을 쓰고 있어요…");
   const text = reply.querySelector("p");
   try {
+    if (findingProducts) return await findProducts(form.get("question"), reply, askedWith);
     const { status, data } = await api("/query", { question: form.get("question") });
     if (session !== askedWith) return; // 기다리는 동안 로그아웃했으면 버립니다.
     if (status === 401) return showLogin(EXPIRED);
@@ -514,22 +571,147 @@ onSubmit("ask-form", async (form) => {
   reply.scrollIntoView({ block: "nearest" });
 });
 
+// --- 상품 찾기 ---
+
+// 방금 끝난 단계 -> 지금 하고 있는 일
+const PROGRESS = {
+  "시작": "어떤 상품을 찾으시는지 읽고 있어요…",
+  "조건 분석": "조건에 맞는 상품을 찾고 있어요…",
+  "검색": "성분 문서를 보며 추천 이유를 쓰고 있어요…",
+  "추천": "가격을 확인하고 있어요…",
+  "정보 보충": "추천이 조건과 근거에 맞는지 검사하고 있어요…",
+  "검증": "마무리하고 있어요…",
+};
+
+async function findProducts(question, reply, askedWith) {
+  const text = reply.querySelector("p");
+  const request = () => fetch("/products/query", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  let response = await request();
+  if (response.status === 401 && await renew()) response = await request();
+  if (session !== askedWith) return;
+  if (response.status === 401) return showLogin(EXPIRED);
+  if (response.status === 403) {
+    const stream = reply.closest(".stream");
+    reply.closest("article").remove();
+    updateKey("GET");
+    return askForKey(stream);
+  }
+  if (response.status !== 200) {
+    text.textContent = "질문을 처리하지 못했습니다.";
+    return;
+  }
+  // 한 줄에 JSON 하나씩 옵니다. 줄이 중간에 잘려 올 수 있어 모아서 읽습니다.
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "", finished = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (session !== askedWith) return reader.cancel();
+    if (done) break;
+    const lines = (rest + value).split("\n");
+    rest = lines.pop();
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.result) {
+        finished = true;
+        showResult(reply, event.result);
+      } else {
+        const again = event.attempt > 1;
+        text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.done];
+      }
+    }
+  }
+  if (!finished) text.textContent = "답변을 받다가 연결이 끊겼습니다. 다시 시도하세요.";
+}
+
+function showResult(reply, result) {
+  reply.querySelector("p").textContent = result.answer;
+  if (result.conditions.length) {
+    const tags = add(reply, "div", "", "chips");
+    add(tags, "span", "이렇게 이해했어요", "muted");
+    for (const condition of result.conditions) add(tags, "span", condition, "tag");
+  }
+  for (const notice of result.notices) add(reply, "p", notice, "caution");
+  if (result.cards.length) {
+    const cards = add(reply, "div", "", "cards");
+    for (const card of result.cards) addCard(cards, card);
+  }
+  if (result.status === "other") addExamples(reply, PRODUCT_EXAMPLES);
+}
+
+// 웹에서 찾은 주소라 http(s)일 때만 링크로 만듭니다.
+function addLink(parent, text, url, className = "") {
+  if (!/^https?:\/\//.test(url)) return add(parent, "span", text, className);
+  const link = add(parent, "a", text, className);
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  return link;
+}
+
+function addCard(parent, { brand, name, category, url, reason, facts, ingredients, cautions }) {
+  const won = (value) => `${Number(value).toLocaleString("ko-KR")}원`;
+  const day = (fact) => readDate(fact.checked_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+  const card = add(parent, "section", "", "card");
+  const title = add(card, "div");
+  add(title, "span", `${brand} · ${category}`, "muted");
+  add(title, "h3", name);
+
+  const price = add(card, "div");
+  if (facts.price) {
+    add(price, "span", won(facts.price.value), "price");
+    if (facts.list_price && Number(facts.list_price.value) > Number(facts.price.value)) {
+      price.append(" ");
+      add(price, "s", won(facts.list_price.value));
+    }
+    if (facts.size) add(price, "span", ` ${facts.size.value}`, "muted");
+    add(price, "p", `${day(facts.price)}에 확인한 가격이에요. 지금은 다를 수 있어요.`, "muted");
+  } else add(price, "span", "가격 확인 안 됨", "muted");
+  const count = facts.review_count ? ` (리뷰 ${Number(facts.review_count.value).toLocaleString("ko-KR")}개)` : "";
+  add(card, "p", facts.rating ? `★ ${facts.rating.value}${count}` : "평점 확인 안 됨", facts.rating ? "" : "muted");
+  add(card, "p", reason || "추천 이유가 근거와 맞는지 확인하지 못해 보여 드리지 않아요.", reason ? "reason" : "muted");
+  for (const caution of cautions) add(card, "p", `⚠ ${caution}`, "caution");
+
+  const more = add(card, "details");
+  add(more, "summary", "자세한 정보와 출처");
+  const list = add(more, "dl");
+  const LABELS = { skin_type: "피부 타입", features: "특징", ingredients: "주요 성분", how_to_use: "사용법" };
+  for (const [key, label] of Object.entries(LABELS)) {
+    add(list, "dt", label);
+    const cell = add(list, "dd", facts[key] ? `${facts[key].value} ` : key === "ingredients" ? "성분 확인 안 됨" : "확인 안 됨");
+    if (facts[key]) addLink(cell, facts[key].official ? "공식 사이트" : "출처(공식 아님)", facts[key].source_url);
+  }
+  for (const { name, does, evidence, sources } of ingredients) {
+    add(list, "dt", name);
+    const cell = add(list, "dd", `${does} (근거 ${evidence}) `);
+    sources.forEach((source, index) => { addLink(cell, `자료 ${index + 1}`, source); cell.append(" "); });
+  }
+  addLink(card, "올리브영에서 보기 ↗", url, "shop");
+}
+
 $("clear").onclick = () => {
+  $("clear-help").textContent = view === "products"
+    ? "상품 찾기의 질문과 답변, 실행 기록이 모두 삭제되고 되돌릴 수 없습니다."
+    : "사내 문서의 질문과 답변이 모두 삭제되고 되돌릴 수 없습니다.";
   $("clear-error").textContent = "";
   $("clear-dialog").showModal();
 };
 $("clear-cancel").onclick = () => $("clear-dialog").close();
 $("clear-confirm").onclick = async () => {
   const started = session;
+  const channel = view;
   $("clear-confirm").disabled = true;
   try {
-    const { status } = await api("/history", null, "DELETE");
+    const { status } = await api(channel === "products" ? "/products/history" : "/history", null, "DELETE");
     if (started !== session) return;
     if (status === 401) return showLogin(EXPIRED);
     if (status !== 204) throw new Error(status);
     $("clear-dialog").close();
-    $("stream").replaceChildren();
-    greet();
+    streamOf(channel).replaceChildren();
+    greet(channel);
   } catch {
     if (started === session) $("clear-error").textContent = "지우지 못했습니다. 잠시 뒤 다시 시도하세요.";
   } finally {
@@ -619,13 +801,28 @@ async function openDocument(id) {
 // --- 비밀 방 (관리자만) ---
 // 메뉴를 숨기는 것은 편의일 뿐입니다. 관리자가 아니면 서버가 404로 막습니다.
 
-function showRoom(open) {
-  $("room").hidden = !open;
-  $("chat").hidden = $("clear").hidden = open;
-  $("place").textContent = open ? "비밀 방" : "대화";
-  $("place-help").textContent = open ? "회원 등급을 바꿀 수 있습니다" : "사내 문서에 대해 물어보세요";
-  $("channel").setAttribute("aria-current", open ? "false" : "page");
-  $("room-channel").setAttribute("aria-current", open ? "page" : "false");
+const VIEWS = {
+  docs: ["사내 문서", "사내 문서에 대해 물어보세요", "channel"],
+  products: ["상품 찾기", "피부 고민에 맞는 스킨케어 상품을 찾아 드려요", "product-channel"],
+  room: ["비밀 방", "회원 등급을 바꿀 수 있습니다", "room-channel"],
+  traces: ["실행 기록", "상품 찾기의 단계별 시간과 비용", "trace-channel"],
+};
+
+function show(next) {
+  view = next;
+  const chatting = view === "docs" || view === "products";
+  $("chat").hidden = $("clear").hidden = !chatting;
+  $("room").hidden = view !== "room";
+  $("traces").hidden = view !== "traces";
+  $("stream").hidden = view !== "docs";
+  $("product-stream").hidden = view !== "products";
+  [$("place").textContent, $("place-help").textContent] = VIEWS[view];
+  $("ask-form").elements.question.placeholder =
+    view === "products" ? "예: 민감성 피부인데 2만 원대 수분크림 추천해줘" : "사내 문서에 대해 물어보기";
+  for (const [name, [, , button]] of Object.entries(VIEWS)) {
+    $(button).setAttribute("aria-current", name === view ? "page" : "false");
+  }
+  if (chatting) $("messages").scrollTop = $("messages").scrollHeight;
 }
 
 async function loadRoom() {
@@ -634,8 +831,11 @@ async function loadRoom() {
     const { status, data } = await api("/admin/users");
     if (started !== session) return;
     if (status === 401) return showLogin(EXPIRED);
-    $("room-channel").hidden = status !== 200;
-    if (status !== 200) return showRoom(false);
+    $("room-channel").hidden = $("trace-channel").hidden = status !== 200;
+    if (status !== 200) {
+      if (view === "room" || view === "traces") show("docs");
+      return;
+    }
     $("room-list").replaceChildren();
     for (const { username, level } of data) addMember(username, level);
   } catch {
@@ -677,8 +877,59 @@ async function changeLevel(username, level, buttons) {
 $("room-channel").onclick = () => {
   $("room-status").textContent = "";
   setMenu(false);
-  showRoom(true);
+  show("room");
   loadRoom();
+};
+
+const STATUS_NAMES = {
+  ok: "추천함", no_match: "맞는 상품 없음", medical: "진료 안내", other: "범위 밖",
+  unavailable: "Claude 오류", empty: "상품 없음", stopped: "중단됨",
+};
+const seconds = (ms) => `${(ms / 1000).toFixed(1)}초`;
+const dollars = (cost) => `$${cost.toFixed(4)}`;
+
+async function loadTraces() {
+  const started = session;
+  $("trace-status").textContent = "불러오는 중…";
+  try {
+    const { status, data } = await api("/admin/runs");
+    if (started !== session) return;
+    if (status === 401) return showLogin(EXPIRED);
+    if (status !== 200) return show("docs");
+    $("trace-status").textContent = data.length ? `최근 ${data.length}번` : "아직 기록이 없습니다.";
+    $("trace-list").replaceChildren();
+    for (const run of data) addRun(run);
+  } catch {
+    if (started === session) $("trace-status").textContent = OFFLINE;
+  }
+}
+
+function addRun(run) {
+  const box = add($("trace-list"), "details");
+  const line = add(box, "summary");
+  add(line, "strong", run.question);
+  const retries = Math.max(0, ...run.steps.map((step) => step.attempt - 1));
+  add(line, "p", [
+    readDate(run.created_at).toLocaleString("ko-KR"), STATUS_NAMES[run.status] ?? run.status,
+    seconds(run.ms), dollars(run.cost), `다시 하기 ${retries}번`,
+  ].join(" · "), "muted");
+  const table = add(box, "table");
+  const head = add(table, "tr");
+  for (const name of ["단계", "시간", "토큰(입력/출력)", "비용", "결과"]) add(head, "th", name);
+  for (const step of run.steps) {
+    const row = add(table, "tr");
+    add(row, "td", step.attempt > 1 ? `${step.name} (${step.attempt}번째)` : step.name);
+    add(row, "td", seconds(step.ms));
+    add(row, "td", `${step.input_tokens.toLocaleString()} / ${step.output_tokens.toLocaleString()}`);
+    add(row, "td", dollars(step.cost));
+    add(add(row, "td"), "pre", step.error || JSON.stringify(step.result, null, 1));
+  }
+}
+
+$("trace-channel").onclick = () => {
+  setMenu(false);
+  show("traces");
+  loadTraces();
 };
 
 // 작은 화면에서 메뉴가 열리면 뒤쪽 대화로 키보드 포커스가 넘어가지 않습니다.
@@ -695,11 +946,13 @@ $("sidebar").onkeydown = (event) => {
   if (event.key === "Escape") setMenu(false);
 };
 matchMedia("(max-width:700px)").onchange = () => setMenu(false);
-$("channel").onclick = () => {
-  setMenu(false);
-  showRoom(false);
-  $("ask-form").elements.question.focus();
-};
+for (const channel of ["docs", "products"]) {
+  $(VIEWS[channel][2]).onclick = () => {
+    setMenu(false);
+    show(channel);
+    $("ask-form").elements.question.focus();
+  };
+}
 $("switch").onclick = () => {
   setSignup(!signingUp);
   $("login-form").elements.username.focus();
@@ -724,7 +977,7 @@ async function restoreLogin() {
   }
   await showApp();
 }
-showRoom(false);
+show("docs");
 restoreLogin();
 </script>
 </body>

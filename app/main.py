@@ -1,18 +1,29 @@
 """HTTP API. 실행 방법은 README를 참고하세요."""
 
+import json
 import os
+import time
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anthropic
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import harness, llm, models, sessions
+from app import harness, llm, models, sessions, traces
 from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
-from app.history import delete_messages, recent_messages, save_message
+from app.finder import Finder, Result
+from app.history import (
+    delete_messages,
+    delete_product_messages,
+    recent_messages,
+    recent_product_messages,
+    save_message,
+    save_product_message,
+)
 from app.keys import delete_key, load_key, save_key
 from app.limits import limit_attempts
 from app.search import chunk_vector, visible_chunks
@@ -29,6 +40,8 @@ from app.users import (
 
 HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
 HISTORY_FOR_REWRITE = 5  # 질문을 다시 쓸 때 참고할 지난 대화 수
+PREVIOUS_SEARCHES = 3  # 상품을 찾을 때 참고할 앞 질문 수
+RUNS_SHOWN = 50  # 관리자에게 보여줄 실행 기록 수
 
 
 @asynccontextmanager
@@ -140,6 +153,59 @@ def query(body: QueryRequest, user: User = Depends(current_user)):
     }
 
 
+# --- 상품 찾기: 등급과 상관없이 로그인한 사람은 모두 쓸 수 있습니다 ---
+
+
+@app.post("/products/query")
+def query_products(body: QueryRequest, user: User = Depends(current_user)):
+    """오래 걸리므로, 단계가 끝날 때마다 한 줄씩 보냅니다(NDJSON). 마지막 줄이 결과입니다."""
+    api_key = load_key(user.username)
+    if api_key is None:
+        raise HTTPException(403, "Claude API key required")
+    lines = find_products(user.username, body.question, api_key)
+    return StreamingResponse(lines, media_type="application/x-ndjson")
+
+
+def find_products(username: str, question: str, api_key: str) -> Iterator[str]:
+    previous = [
+        {
+            "question": m["question"],
+            "shown": [
+                {"name": c["name"], "price": c["facts"].get("price", {}).get("value")}
+                for c in m["result"]["cards"]
+            ],
+        }
+        for m in recent_product_messages(username, PREVIOUS_SEARCHES)
+    ]
+    started, status, finder = time.monotonic(), "stopped", None
+    try:
+        with llm.new_client(api_key) as client:
+            finder = Finder(client)
+            for event in finder.run(question, previous):
+                if isinstance(event, Result):
+                    status = event.status
+                    if status not in ("unavailable", "empty"):
+                        save_product_message(username, question, vars(event))
+                    yield json.dumps({"result": vars(event)}, ensure_ascii=False) + "\n"
+                else:
+                    yield json.dumps({"done": event.name, "attempt": event.attempt}, ensure_ascii=False) + "\n"
+    finally:  # 중간에 창을 닫거나 오류가 나도 거기까지의 기록은 남깁니다.
+        ms = round((time.monotonic() - started) * 1000)
+        traces.save_run(username, question, status, ms, finder.steps if finder else [])
+
+
+@app.get("/products/history")
+def get_product_history(user: User = Depends(current_user)):
+    return recent_product_messages(user.username, HISTORY_SHOWN)
+
+
+@app.delete("/products/history", status_code=204)
+def delete_product_history(user: User = Depends(current_user)):
+    """대화와 함께, 질문이 남아 있는 실행 기록도 지웁니다."""
+    delete_product_messages(user.username)
+    traces.delete_runs(user.username)
+
+
 def key_status(api_key: str | None) -> dict:
     """키 전체는 본인에게도 다시 보여주지 않고, 알아볼 수 있게 끝 네 글자만 알려줍니다."""
     return {"registered": api_key is not None, "hint": api_key[-4:] if api_key else None}
@@ -238,3 +304,9 @@ def admin_set_level(username: str, body: LevelRequest, _: User = Depends(current
     if not set_level(username, body.level):
         raise not_found()
     return {"username": username, "level": body.level}
+
+
+@app.get("/admin/runs", include_in_schema=False)
+def admin_list_runs(_: User = Depends(current_admin)):
+    """상품 찾기의 실행 기록. 누가 물었는지는 넣지 않습니다."""
+    return traces.recent_runs(RUNS_SHOWN)

@@ -76,6 +76,7 @@ class Researcher:
         self.client = client
         self.budget = budget
         self.spent = 0.0
+        self.input_tokens = self.output_tokens = 0
         self.reserved = 0.0  # 지금 돌고 있는 요청들이 쓸 돈
         self.lock = threading.Lock()
 
@@ -109,15 +110,17 @@ class Researcher:
             if self.spent + self.reserved + MAX_CALL_COST > self.budget:
                 raise BudgetExceeded
             self.reserved += MAX_CALL_COST
-        cost = 0.0
+        response = None
         try:
             response = self.client.messages.create(**request)
-            cost = call_cost(response.usage)
             return response
         finally:
             with self.lock:
                 self.reserved -= MAX_CALL_COST
-                self.spent += cost
+                if response:
+                    self.spent += call_cost(response.usage)
+                    self.input_tokens += response.usage.input_tokens
+                    self.output_tokens += response.usage.output_tokens
 
 
 def call_cost(usage) -> float:
