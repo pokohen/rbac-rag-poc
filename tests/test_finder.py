@@ -149,6 +149,14 @@ def test_men_products_come_first_but_do_not_beat_a_much_better_match():
     assert rank("건조", [poor, same], dry)[0][1] is same
 
 
+def test_aftershave_beats_better_rated_toners_in_any_spelling():
+    """평점을 모르는 애프터셰이브가 평점 높은 남성 토너에 밀렸습니다. (docs/evaluation.md)"""
+    toner = named(5, "옴므 토너", category="스킨", rating="5", features="남성용 보습 토너")
+    shaves = [named(6, "애프터쉐이브 스킨", category="스킨"), named(7, "에프터 쉐이브 우드 스킨", category="스킨")]
+    wanted = Conditions(category="스킨", traits=("애프터셰이브",))
+    assert {p.goods_no for _, p in rank("애프터셰이브 추천해줘", [toner, *shaves], wanted)[:2]} == {p.goods_no for p in shaves}
+
+
 def test_men_only_removes_the_others():
     save_product(named(5, "옴므 크림"))
     result, _ = find(FakeClaude(understand={**ASK, "men_only": True}))
