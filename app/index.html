@@ -6,35 +6,40 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>스킨케어 상품 찾기</title>
 <style>
-  :root { color-scheme:dark; --line:#373841; --muted:#b0b2c3; --purple:#b6afff; --accent:#6254de; --mint:#72e3c8 }
-  * { box-sizing:border-box; min-width:0; scrollbar-width:thin; scrollbar-color:#595967 transparent }
+  /* 주요 색입니다. 연두(lime)는 배경에만 쓰고, 글자에는 잘 읽히도록 진한 초록(green)을 씁니다. */
+  :root {
+    color-scheme:light;
+    --text:#20241a; --muted:#5d6553; --line:#e2e8d6; --paper:#fff; --side:#f6f9ee; --soft:#eef6d9;
+    --lime:#a5d63a; --green:#4a7310; --green-dark:#3a5c0b; --point:#c2412d; --warn:#8a5200;
+  }
+  * { box-sizing:border-box; min-width:0; scrollbar-width:thin; scrollbar-color:#c3cdb0 transparent }
   [hidden] { display:none !important }
-  body { margin:0; background:#22232b; color:#f4f4fa; font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; word-break:keep-all }
+  body { margin:0; background:var(--paper); color:var(--text); font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; word-break:keep-all }
   h1,h2,p,ul { margin:0; padding:0 }
   h1,h2 { font-size:16px }
   button,input { font:inherit; color:inherit; border:none; padding:0; border-radius:6px }
   button,summary { cursor:pointer; background:none }
-  button:hover { background:#ffffff10; color:white }
+  button:hover { background:#0000000a }
   button:disabled { opacity:.55; cursor:wait }
-  :focus-visible { outline:2px solid var(--mint); outline-offset:1px }
-  input { width:100%; background:#13141b; padding:10px; border:1px solid var(--line) }
-  input::placeholder { color:#aaabbb }
+  :focus-visible { outline:2px solid var(--green); outline-offset:1px }
+  input { width:100%; background:var(--paper); padding:10px; border:1px solid #b3bf9c }
+  input::placeholder { color:#6b7360 }
   @media(pointer:coarse) { input { font-size:16px } }
   svg { display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none }
   .row,header,footer { display:flex; align-items:center; gap:10px }
   .grow { flex:1 }
   .muted,time,code { font-size:12px; color:var(--muted) }
-  .error { color:#ff9baf }
-  .primary { background:var(--accent); color:white; padding:10px; font-weight:650 }
-  .primary:hover { background:#7164ec }
-  .link { color:var(--purple); padding:6px }
-  .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#8be1cd; color:#15383a; border-radius:50%; font-weight:800; font-size:17px }
-  .bot { background:#7869f6; color:white }
+  .error { color:var(--point) }
+  .primary { background:var(--green); color:white; padding:10px; font-weight:650 }
+  .primary:hover { background:var(--green-dark) }
+  .link { color:var(--green); padding:6px }
+  .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#ffe3dc; color:#8f2c1c; border-radius:50%; font-weight:800; font-size:17px }
+  .bot { background:var(--lime); color:#2c4508 }
   .bot svg { width:26px; height:26px }
 
   /* 로그인과 회원가입 */
-  #login { min-height:100dvh; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at top,#37335c,transparent 70%),#16171e }
-  #card { width:min(374px,100%); padding:26px; border-radius:15px; background:#22232c; border:1px solid #424353; box-shadow:0 18px 55px #0004 }
+  #login { min-height:100dvh; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at top,#dcefac,transparent 70%),var(--side) }
+  #card { width:min(374px,100%); padding:26px; border-radius:15px; background:var(--paper); border:1px solid var(--line); box-shadow:0 18px 55px #4a731022 }
   #login-title { margin:20px 0 4px; font-size:23px }
   #login-form { display:grid; gap:14px; margin:18px 0 10px }
   label { font-size:13px; font-weight:600 }
@@ -44,23 +49,25 @@
   /* 왼쪽 메뉴와 계정 */
   #app { height:100dvh; display:flex }
   aside,main { display:flex; flex-direction:column }
-  aside { width:244px; background:#191a21; border-right:1px solid var(--line) }
+  aside { width:244px; background:var(--side); border-right:1px solid var(--line) }
   header { height:54px; flex:none; padding:0 18px; border-bottom:1px solid var(--line) }
   .brand .avatar { width:31px; height:31px; border-radius:10px }
   nav { flex:1; overflow:auto; padding:14px 10px }
-  nav button { width:100%; padding:5px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
-  nav button[aria-current="page"] { background:#363353; color:#f3f1ff; font-weight:650 }
-  #new-chat { background:#2b2a40; border:1px solid #514e77; color:#e6e3ff; margin-bottom:8px }
+  nav button { width:100%; padding:5px 10px; text-align:left; color:#434a38; font-weight:500 }
+  nav button[aria-current="page"] { background:#dcedb0; color:#2c4508; font-weight:650 }
+  #new-chat { background:var(--lime); color:#243806; font-weight:700; margin-bottom:8px }
+  #new-chat svg { color:inherit }
+  #new-chat:hover { background:#97c92c }
   #chats-title { margin:16px 10px 6px; font-size:12px; color:var(--muted); font-weight:600 }
   #chat-list { display:grid; gap:2px }
   #chat-list button,#place { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   #clear { flex:none }
   .description { flex:none }
-  nav>button svg,#topic { color:var(--purple) }
-  footer { padding:13px; background:#13141b }
+  nav>button svg,#topic { color:var(--green) }
+  footer { padding:13px; border-top:1px solid var(--line) }
   footer .avatar { position:relative }
-  footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:var(--mint); border:3px solid #13141b; width:9px; height:9px; border-radius:50% }
-  #logout { font-size:12px; padding:6px; flex:none; color:#ced0de }
+  footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:#6aa51a; border:3px solid var(--side); width:9px; height:9px; border-radius:50% }
+  #logout { font-size:12px; padding:6px; flex:none; color:var(--muted) }
   .mobile,#shade { display:none }
 
   /* 메시지는 아래부터 채우고, 입력창은 항상 보이게 둡니다. */
@@ -71,30 +78,29 @@
   #clear-dialog { max-width:min(380px,94%) }
   #clear-dialog p { margin:12px 0 }
   #clear-dialog .row { justify-content:flex-end }
-  .description { border-left:1px solid #464753; padding-left:14px; margin-left:5px; font-size:13px }
+  .description { border-left:1px solid var(--line); padding-left:14px; margin-left:5px; font-size:13px }
   #messages { flex:1; overflow:auto; padding:16px 0 }
   .stream { min-height:100%; display:flex; flex-direction:column; justify-content:flex-end }
   article { display:flex; gap:12px; padding:9px 22px }
-  article:hover { background:#0001 }
+  article:hover { background:#4a731008 }
   article .avatar { margin-top:3px }
-  article .row { gap:7px; flex-wrap:wrap; color:var(--purple) }
-  .mine .row { color:var(--mint) }
-  .badge { font-size:11px; padding:0 5px; background:#49427c; border-radius:4px; color:#edeaff; font-weight:650 }
-  .mine .badge { background:#214842; color:#98f1dc }
-  .text { white-space:pre-wrap; color:#e0e0ec; margin-top:3px; max-width:80ch }
+  article .row { gap:7px; flex-wrap:wrap; color:var(--green) }
+  .mine .row { color:var(--text) }
+  .badge { font-size:11px; padding:0 5px; background:var(--soft); border-radius:4px; color:var(--green-dark); font-weight:650 }
+  .text { white-space:pre-wrap; margin-top:3px; max-width:80ch }
   .divider { display:flex; align-items:center; gap:12px; margin:14px 22px }
   .divider::before,.divider::after { content:""; height:1px; background:var(--line); flex:1 }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
-  .chip { border:1px solid #514e77; padding:6px 10px; background:#302f46; color:#d6d1ff; font-size:13px }
-  .chip:hover { background:#464264 }
+  .chip { border:1px solid #c5dd8c; padding:6px 10px; background:var(--soft); color:var(--green-dark); font-size:13px }
+  .chip:hover { background:#dcedb0 }
   details { margin-top:7px; max-width:700px }
-  summary { color:var(--purple); width:fit-content; font-size:13px; font-weight:600 }
-  #ask-form { margin:0 20px 18px; background:#31323f; border:1px solid #494a5b; border-radius:12px; padding:7px 8px 7px 16px; color:var(--muted) }
-  #ask-form input { background:none; border:none; padding:6px 0; color:white; outline:none }
-  #ask-form:focus-within { border-color:var(--purple) }
+  summary { color:var(--green); width:fit-content; font-size:13px; font-weight:600 }
+  #ask-form { margin:0 20px 18px; background:var(--paper); border:1px solid #c3cdb0; border-radius:12px; padding:7px 8px 7px 16px; color:var(--muted) }
+  #ask-form input { background:none; border:none; padding:6px 0; color:var(--text); outline:none }
+  #ask-form:focus-within { border-color:var(--green) }
   #ask-form button { padding:8px }
-  dialog { width:min(580px,94%); background:#24252f; color:inherit; border:1px solid #474856; border-radius:12px; padding:20px }
-  dialog::backdrop,#shade { background:#090a10bb }
+  dialog { width:min(580px,94%); background:var(--paper); color:inherit; border:1px solid var(--line); border-radius:12px; padding:20px }
+  dialog::backdrop,#shade { background:#20241a80 }
   @media(max-width:700px) {
     .mobile { display:block; padding:5px }
     aside { display:none; position:fixed; inset:0 auto 0 0; z-index:2; width:min(280px,88%) }
@@ -109,30 +115,30 @@
   }
   /* 상품 카드 */
   .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; margin-top:10px; max-width:1000px }
-  .card { display:flex; flex-direction:column; gap:7px; background:#1a1b23; border:1px solid var(--line); border-radius:10px; padding:13px 15px }
+  .card { display:flex; flex-direction:column; gap:7px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:13px 15px }
   .card h3 { margin:0; font-size:15px }
-  .card .price { font-size:17px; font-weight:700 }
+  .card .price { font-size:17px; font-weight:700; color:var(--point) }
   .card s { font-size:12px; color:var(--muted) }
-  .card .reason { background:#262540; border-radius:7px; padding:8px 11px }
+  .card .reason { background:var(--soft); border-radius:7px; padding:8px 11px }
   .card dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px }
   .card dt { color:var(--muted) }
   .card dd { margin:0 }
-  .card a { color:var(--purple) }
+  .card a { color:var(--green) }
   .card .shop { margin-top:auto; padding-top:4px; font-weight:600 }
-  .caution { color:#ffd08a; font-size:13px }
-  .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#ced0de }
+  .caution { color:var(--warn); font-size:13px }
+  .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#434a38 }
 
   /* 종류와 순서 설명 */
   .guide { display:grid; gap:8px; margin-top:10px; max-width:720px }
-  .guide section { background:#1a1b23; border:1px solid var(--line); border-radius:10px; padding:10px 14px }
+  .guide section { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px 14px }
   .guide .row { color:inherit }
-  .guide .number { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--accent); color:white; font-size:12px; font-weight:700 }
+  .guide .number { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--green); color:white; font-size:12px; font-weight:700 }
   .guide p { margin-top:4px }
-  .guide a { color:var(--purple) }
+  .guide a { color:var(--green) }
 
   /* 실행 기록 (관리자) */
   #traces { flex:1; overflow:auto; padding:16px 22px }
-  #traces details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
+  #traces details { max-width:900px; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:9px 14px }
   #traces summary { width:auto; color:inherit; font-weight:400 }
   #traces table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px }
   #traces th,#traces td { text-align:left; vertical-align:top; padding:5px 10px 5px 0; border-top:1px solid var(--line) }
@@ -147,7 +153,7 @@
   <symbol id="robot" viewBox="0 0 24 24">
     <path d="M12 6V3m-1 0h2M2 12v3m20-3v3"/>
     <rect x="4" y="7" width="16" height="13" rx="5" fill="white"/>
-    <path d="M9 12v2m6-2v2" stroke="#5143bd" stroke-width="2.4"/>
+    <path d="M9 12v2m6-2v2" stroke="#4a7310" stroke-width="2.4"/>
   </symbol>
   <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></symbol>
 </svg>
