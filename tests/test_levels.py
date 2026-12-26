@@ -94,7 +94,7 @@ def test_admin_has_no_limit(monkeypatch, admin):
     while levels.asked_today("level_admin") < 60:
         assert levels.take_question("level_admin", None)
     assert ask_api(monkeypatch, admin)[0] == 200
-    assert me(admin)["level"] == "관리자" and me(admin)["questions_left"] is None
+    assert me(admin)["level"] == "운영" and me(admin)["questions_left"] is None
 
 
 def test_safety_is_the_same_for_every_level(monkeypatch, admin):
@@ -121,17 +121,58 @@ def test_members_cannot_change_levels():
 
 def test_admins_are_not_made_or_changed_on_the_web(admin):
     signed_in("level9")
-    assert set_level(admin, "level9", "관리자").status_code == 422
+    assert set_level(admin, "level9", "운영").status_code == 422
     assert set_level(admin, "level_admin", "일반").status_code == 404
     assert set_level(admin, "no_such_user", "골드").status_code == 404
     members = {m["username"]: m["level"] for m in client.get("/admin/members", headers=admin).json()}
-    assert members["level9"] == "일반" and members["level_admin"] == "관리자"
+    assert members["level9"] == "일반" and members["level_admin"] == "운영"
 
 
 def test_removed_admin_goes_back_to_the_old_level(admin):
     headers = signed_in("level10")
     set_level(admin, "level10", "골드")
     add_admin("level10")
-    assert me(headers)["level"] == "관리자"
+    assert me(headers)["level"] == "운영"
     remove_admin("level10")
     assert me(headers)["level"] == "골드"
+
+
+# --- 가격대 ---
+
+
+@pytest.mark.parametrize("price, band", [
+    (900, "1천 원 미만"), (9900, "9천 원대"), (10000, "1만 원대"), (14400, "1만 원대"), (128000, "12만 원대"),
+])
+def test_price_band(price, band):
+    assert levels.price_band(price) == band
+
+
+@pytest.mark.parametrize("condition, shown", [
+    ("가격: ~20,000원", "가격: ~20,000원"),  # 손님이 말한 예산
+    ("가격: ~14,399원", "가격: ~1만 원대"),  # '더 저렴한 걸로'에서 나온 값: 앞 상품이 14,400원이라는 뜻
+    ("가격: 20,000원~29,999원", "가격: 20,000원~2만 원대"), ("고민: 건조", "고민: 건조"),
+])
+def test_budget_does_not_reveal_a_price(condition, shown):
+    assert levels.rough_budget(condition) == shown
+
+
+def test_basic_members_never_receive_exact_prices(monkeypatch, admin):
+    """답에도, 저장된 대화에도 정확한 가격이 없습니다. 골드가 되면 같은 대화에서 보이고, 내려가면 다시 가려집니다."""
+    save_product(item(30, price="14400", list_price="18000"))
+    headers = signed_in("level_price")
+    lines = ask_api(monkeypatch, headers, FakeClaude())[1]
+    chat = f"/chats/{lines[0]['chat']['id']}"
+
+    def saved():
+        return client.get(chat, headers=headers).json()[0]["result"]
+
+    for result in (lines[-1]["result"], saved()):
+        text = json.dumps(result, ensure_ascii=False)
+        assert "14400" not in text and "18000" not in text and "15000" not in text
+        assert {card["price_band"] for card in result["cards"]} == {"1만 원대"}
+        assert all(card["url"] for card in result["cards"])  # 올리브영 링크는 그대로
+    set_level(admin, "level_price", "골드")
+    prices = [card["facts"]["price"]["value"] for card in saved()["cards"]]
+    assert "14400" in prices and all(card["facts"]["price"]["checked_at"] for card in saved()["cards"])
+    set_level(admin, "level_price", "일반")
+    assert "14400" not in json.dumps(saved())

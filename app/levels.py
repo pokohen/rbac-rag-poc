@@ -3,6 +3,7 @@
 성분 주의, 임신 중 주의, 추천 이유 검증처럼 안전에 관한 것은 등급에 따라 다르게 하지 않습니다.
 """
 
+import re
 from dataclasses import dataclass
 
 from app.db import connect
@@ -15,11 +16,12 @@ class Level:
     daily_questions: int | None  # None이면 제한 없음
     shown: int  # 추천할 상품 수
     fresh_prices: bool  # 7일 지난 가격을 웹에서 다시 확인할지. 질문에 드는 돈이 가장 많이 늘어나는 기능입니다.
+    exact_prices: bool  # 정확한 가격, 할인율, 확인 날짜를 보여줄지. False면 "1만 원대"처럼 가격대만 보여줍니다.
 
 
-BASIC = Level("일반", daily_questions=10, shown=3, fresh_prices=False)
-GOLD = Level("골드", daily_questions=50, shown=5, fresh_prices=True)
-ADMIN = Level("관리자", daily_questions=None, shown=5, fresh_prices=True)
+BASIC = Level("일반", daily_questions=10, shown=3, fresh_prices=False, exact_prices=False)
+GOLD = Level("골드", daily_questions=50, shown=5, fresh_prices=True, exact_prices=True)
+ADMIN = Level("운영", daily_questions=None, shown=5, fresh_prices=True, exact_prices=True)
 
 
 def level_of(username: str) -> Level:
@@ -44,6 +46,43 @@ def set_gold(username: str, gold: bool) -> bool:
         else:
             db.execute("DELETE FROM gold_members WHERE username = ?", (username,))
     return True
+
+
+# --- 가격대 ---
+
+
+def price_band(price: int) -> str:
+    """14400 -> 1만 원대, 9900 -> 9천 원대"""
+    if price < 1000:
+        return "1천 원 미만"
+    return f"{price // 10_000}만 원대" if price >= 10_000 else f"{price // 1000}천 원대"
+
+
+def for_level(result: dict, level: Level) -> dict:
+    """등급에 맞는 답. 화면에서만 가리면 개발자 도구로 볼 수 있으므로, 보내기 전에 서버에서 정확한 가격을 뺍니다.
+
+    저장은 정확한 가격으로 하고 보낼 때마다 바꿉니다. 그래서 등급이 바뀌면 지난 대화에도 바로 적용됩니다.
+    """
+    if level.exact_prices:
+        return result
+    cards = []
+    for card in result["cards"]:
+        facts = {name: fact for name, fact in card["facts"].items() if name not in ("price", "list_price")}
+        price = card["facts"].get("price")
+        cards.append({**card, "facts": facts, "price_band": price_band(int(price["value"])) if price else None})
+    return {**result, "cards": cards, "conditions": [rough_budget(c) for c in result["conditions"]]}
+
+
+def rough_budget(condition: str) -> str:
+    """'더 저렴한 걸로'라고 하면 조건이 '~14,399원'이 되어 앞 상품의 가격이 드러납니다. 천 원 단위로 떨어지는 예산만 그대로 둡니다."""
+    if not condition.startswith("가격: "):
+        return condition
+
+    def rough(found: re.Match) -> str:
+        price = int(found[1].replace(",", ""))
+        return found[0] if price % 1000 == 0 else price_band(price)
+
+    return re.sub(r"([\d,]+)원", rough, condition)
 
 
 # --- 하루 질문 수 (UTC 날짜 기준이라 한국 시간 오전 9시에 다시 채워집니다) ---
