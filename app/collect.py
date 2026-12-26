@@ -1,7 +1,7 @@
 """상품 수집 (터미널 전용). 실행: python -m app.collect --per-category 20 --budget 4
 
 올리브영에 직접 접속하지 않습니다. Claude의 웹 검색으로 공개된 검색 결과를 읽습니다.
-    1단계: 종류마다 올리브영 상품 찾기 (이름, 가격, 평점)
+    1단계: 종류마다 올리브영 상품 찾기 (이름, 가격, 평점). 누구나 쓰는 상품과 남성용을 따로 찾는다
     2단계: 상품마다 공식 사이트에서 상세 정보 찾기 (피부 타입, 특징, 성분, 사용법)
            가격이나 평점이 빠졌으면 올리브영에서 한 번 더 찾기
 요금은 .env의 ANTHROPIC_API_KEY로 나옵니다. 중간에 멈춰도 다시 실행하면 이어서 합니다.
@@ -28,6 +28,7 @@ MAX_CALL_COST = 0.05  # 한 번 부를 때 넉넉히 잡은 금액. 부르기 �
 MAX_PRICE_COST = 0.02  # 가격 찾기는 검색을 한 번만 하므로 적게 듭니다(보통 0.011달러).
 SHOP = "oliveyoung.co.kr"
 WORKERS = 16
+MAKEUP = re.compile(r"(?<![a-z])(?:BB|CC)(?![a-z])|비비\s?크림|씨씨\s?크림|쿠션|파운데이션|컨실러", re.IGNORECASE)
 SEARCH_TOOL = {
     "type": "web_search_20260318", "name": "web_search",
     # 코드로 결과를 거르는 기능을 끕니다. 켜 두면 검색이 입력 오류로 실패할 때가 있었습니다.
@@ -35,6 +36,9 @@ SEARCH_TOOL = {
 }
 
 CATEGORIES = {
+    "올인원": ["남성 올인원 로션", "남자 올인원 에센스 옴므", "포맨 올인원 젤", "남성 올인원 크림", "옴므 올인원 플루이드",
+            "지성 피부 남성 올인원", "민감성 피부 남성 올인원"],
+    "스킨": ["남성 스킨", "남자 토너", "애프터쉐이브 스킨", "옴므 스킨 토너", "포맨 토너", "면도 후 진정 스킨"],
     "크림": ["민감성 피부 수분크림", "건성 피부 보습 크림", "지성 피부 수분 젤크림", "장벽 세라마이드 크림",
            "탄력 주름개선 크림", "시카 진정 크림", "판테놀 크림", "재생 크림 저자극", "히알루론산 수분크림"],
     "세럼": ["비타민C 잡티 세럼", "히알루론산 수분 세럼", "나이아신아마이드 세럼", "레티놀 주름 세럼",
@@ -43,6 +47,13 @@ CATEGORIES = {
              "민감성 저자극 패드", "티트리 여드름 패드", "어성초 패드", "PHA 패드"],
     "클렌징": ["약산성 클렌징폼", "민감성 클렌징폼", "클렌징오일", "클렌징밤", "클렌징워터", "여드름성 피부 클렌저"],
     "선크림": ["민감성 무기자차 선크림", "지성 피부 선크림", "건성 촉촉한 선크림", "선세럼", "톤업 선크림", "선스틱"],
+}
+
+# 누구나 쓰는 상품이 이미 가득 찬 종류에서, 남성용이라고 적힌 상품을 따로 더 찾습니다.
+MEN = {
+    "크림": ["포맨 수분 크림", "남성 로션", "옴므 크림"],
+    "클렌징": ["포맨 클렌징폼", "남성 쉐이빙 클렌징폼", "옴므 폼클렌저"],
+    "선크림": ["남성 선크림 포맨", "맨 선스크린", "옴므 선크림"],  # 남성용이 거의 없습니다. 세럼은 찾지 못해 뺐습니다.
 }
 
 FIND_PRODUCTS = """웹 검색으로 올리브영의 "{query}" 상품을 찾으세요. 검색은 한 번이면 충분합니다.
@@ -191,7 +202,8 @@ def clean_name(brand: str, name: str) -> str:
     name = re.sub(r"\[.*?\]|\(.*?\)", " ", name)
     name = re.sub(r"\d+(?:\.\d+)?\s*(?:ml|g|매|입|개|ea)\b|\d+\s*\+\s*\d+", " ", name, flags=re.IGNORECASE)
     name = re.sub(r"더블|기획/단품|기획|세트|단품|증정|증량|한정|어워즈|본품|리필|대용량", " ", name)
-    name = re.sub(rf"^\s*{re.escape(brand)}(?=\s)", " ", name)
+    spaced = r"\s*".join(re.escape(letter) for letter in "".join(brand.split()))  # '아이디얼포맨' = '아이디얼 포맨'
+    name = re.sub(rf"^\s*{spaced}(?=\s)", " ", name)
     return re.sub(r"\s+", " ", name).strip(" /+")
 
 
@@ -220,6 +232,8 @@ def to_products(rows: object, category: str, urls: set[str]) -> list[Product]:
         name = clean_name(brand, str(row["name"]))
         if not name or re.search(r"택\s*\d", name):  # '3종 중 택 1'은 어느 상품인지 정할 수 없습니다.
             continue
+        if MAKEUP.search(name) or (category != "선크림" and re.search(r"선\s?(?:크림|스틱|세럼)|선스크린", name)):
+            continue  # 색조이거나, 다른 종류로 잘못 찾은 선크림
         product = Product(row["goods_no"], category, brand, name)
         values = {
             "price": number(row.get("price"), 500, 1_000_000),
@@ -243,11 +257,13 @@ def to_facts(row: object, urls: set[str]) -> dict[str, Fact]:
     return facts
 
 
-def find_products(researcher: Researcher, per_category: int) -> None:
+def find_products(researcher: Researcher, per_category: int, men: bool = False) -> None:
+    """men이면 남성용이라고 적힌 상품만 세고, 그런 상품만 저장합니다."""
+    wanted = MEN if men else CATEGORIES
     saved = load_products()
     seen = {same_product_key(p.brand, p.name) for p in saved}
-    counts = {c: sum(p.category == c for p in saved) for c in CATEGORIES}
-    jobs = [(c, q) for c, queries in CATEGORIES.items() if counts[c] < per_category for q in queries]
+    counts = {c: sum(p.category == c and (p.for_men or not men) for p in saved) for c in wanted}
+    jobs = [(c, q) for c, queries in wanted.items() if counts[c] < per_category for q in queries]
 
     def search(job):
         category, query = job
@@ -264,6 +280,8 @@ def find_products(researcher: Researcher, per_category: int) -> None:
                 continue
             product = products[rank]
             key = same_product_key(product.brand, product.name)
+            if men and not product.for_men:
+                continue
             if key in seen or counts[product.category] >= per_category:
                 continue
             seen.add(key)
@@ -319,12 +337,14 @@ def report() -> None:
     )
     print(f"  성분 문서와 연결 {linked}  {linked / len(products):.0%}")
     for category in CATEGORIES:
-        print(f"  {category}: {sum(p.category == category for p in products)}개")
+        found = [p for p in products if p.category == category]
+        print(f"  {category}: {len(found)}개 (남성용 {sum(p.for_men for p in found)}개)")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="올리브영 스킨케어 상품 수집")
     parser.add_argument("--per-category", type=int, default=20, help="종류마다 모을 상품 수")
+    parser.add_argument("--men", type=int, default=8, help="크림, 클렌징처럼 공용인 종류마다 모을 남성용 상품 수")
     parser.add_argument("--budget", type=float, default=4.0, help="이번 실행에서 쓸 최대 금액(달러)")
     parser.add_argument("--details", type=int, help="이번에 상세 조사할 상품 수 (기본: 전부)")
     parser.add_argument("--report", action="store_true", help="수집하지 않고 현황만 보기")
@@ -337,6 +357,7 @@ def main() -> None:
         with anthropic.Anthropic(api_key=key, timeout=120, max_retries=2) as client:
             researcher = Researcher(client, args.budget)
             find_products(researcher, args.per_category)
+            find_products(researcher, args.men, men=True)
             find_details(researcher, args.details)
         print(f"쓴 돈: 약 ${researcher.spent:.2f}")
     report()

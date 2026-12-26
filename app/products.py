@@ -5,6 +5,7 @@
 """
 
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS price_checks (  -- 찾지 못했어도 남겨, 같은
 """
 
 SHOP_FIELDS = ("price", "list_price", "rating", "review_count", "size")
+MEN_NAME = re.compile(r"남성|남자|옴므|포\s?맨|맨즈|(?<!\w)맨(?!\w)|\b(?:homme|men)\b", re.IGNORECASE)
 DETAIL_FIELDS = ("skin_type", "features", "ingredients", "how_to_use")
 
 
@@ -59,6 +61,14 @@ class Product:
     @property
     def url(self) -> str:
         return f"https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo={self.goods_no}"
+
+    @property
+    def for_men(self) -> bool:
+        """이름이나 판매 설명에 남성용이라고 적혀 있는지. '남성·여성 모두'처럼 함께 적힌 설명은 세지 않습니다."""
+        if MEN_NAME.search(f"{self.brand} {self.name}"):
+            return True
+        described = " ".join(self.facts[n].value for n in ("features", "skin_type") if n in self.facts)
+        return bool(re.search("남성|남자", described)) and not re.search("여성|여자|남녀", described)
 
 
 @contextmanager

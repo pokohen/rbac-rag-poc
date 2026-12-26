@@ -25,6 +25,8 @@ AAD = "https://www.aad.org/public/everyday-care/"  # 미국피부과학회
 CLINIC = "https://health.clevelandclinic.org/"  # 클리블랜드 클리닉
 ORDER = CLINIC + "proper-skin-care-product-order"
 ORDER_AAD = AAD + "skin-care-basics/care/apply-skin-care-certain-order"
+SHAVING = AAD + "skin-care-basics/hair/how-to-shave"
+INGROWN = "https://www.nhs.uk/conditions/ingrown-hairs/"  # 영국 국민보건서비스(NHS)
 SUNSCREEN = AAD + "sun-protection/shade-clothing-sunscreen/how-to-apply-sunscreen"
 EXFOLIATE_AAD = AAD + "skin-care-secrets/routine/safely-exfoliate-at-home"
 EXFOLIATE = CLINIC + "how-to-exfoliate"
@@ -163,18 +165,34 @@ GUIDES = [
         (FORMULATIONS, ORDER),
     ),
     Guide(
+        "all-in-one", "올인원",
+        "스킨, 로션, 에센스가 하는 일을 하나로 합쳤다고 소개하는 제품이에요. 세안한 뒤 보습제 자리에 이것 하나만 바르면 돼요.",
+        "올인원만 따로 다룬 공공 자료는 찾지 못했어요. 꼭 필요한 것은 세안, 보습제, 아침의 선크림이라는 원칙에서 이끌어 낸 순서예요. "
+        "로션이나 크림을 이미 쓰고 있다면 올인원을 더하지 않아도 돼요. 아침에는 선크림을 따로 바르세요.",
+        (ORDER, ORDER_AAD),
+        15, "아침·저녁",
+    ),
+    Guide(
+        "shaving", "면도하는 방법",
+        "샤워한 직후처럼 피부와 털이 촉촉하고 부드러울 때, 셰이빙 젤이나 크림을 바르고 털이 자라는 방향으로 밀어요.",
+        "한 번 밀 때마다 날을 헹구고, 날은 5~7번 쓰면 바꾸세요. 너무 바짝 밀지 말고, 면도한 뒤에는 차가운 젖은 수건을 대면 자극을 줄일 수 있어요. "
+        "피부가 많이 건조하거나 민감하면 '민감성 피부용'이라고 적힌 셰이빙 제품을 고르세요. 여드름은 밀어 없애려 하지 말고 가볍게 면도하세요. "
+        "애프터셰이브를 꼭 발라야 하는지는 자료를 찾지 못했어요.",
+        (SHAVING, INGROWN),
+    ),
+    Guide(
         "sunscreen", "선크림",
         "자외선을 막는 제품이에요. 아침 기초화장의 마지막에, 보습제 다음에 바르고 화장은 그 뒤에 해요.",
         "SPF 30 이상을 고르고, 얼굴에는 검지와 중지 길이만큼(1티스푼 이상) 바르세요. 야외에서는 2시간마다, 수영하거나 땀을 흘린 뒤에는 바로 덧바르세요. 저녁에는 필요 없어요.",
         (SUNSCREEN, ORDER),
-        15, "아침",
+        16, "아침",
     ),
     Guide(
         "makeup", "메이크업",
         "화장은 선크림까지 바른 다음, 맨 마지막에 해요.",
         "자외선 차단 표시가 있는 화장품만으로는 보통 충분하지 않으니 선크림을 따로 바르세요.",
         (SUNSCREEN, ORDER),
-        16, "아침·선택",
+        17, "아침·선택",
     ),
     Guide(
         "sheet-mask", "마스크팩",

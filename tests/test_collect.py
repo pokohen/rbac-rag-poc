@@ -172,6 +172,25 @@ def test_find_products_removes_duplicates_and_respects_the_limit(monkeypatch):
     assert [p.name for p in load_products()] == ["수분 크림", "진정 크림"]
 
 
+def test_makeup_and_misplaced_sunscreens_are_dropped():
+    names = ["옴므 BB 크림", "CC 크림 옴므", "페이스 앤 바디 선 크림", "옴므 수분 크림"]
+    rows = [{**ROW, "goods_no": f"A00000000000{n}", "name": name} for n, name in enumerate(names)]
+    urls = {f"https://x/?goodsNo={r['goods_no']}" for r in rows}
+    assert [p.name for p in collect.to_products(rows, "크림", urls)] == ["옴므 수분 크림"]
+    assert collect.clean_name("아이디얼포맨", "아이디얼 포맨 퍼펙트 올인원") == "퍼펙트 올인원"
+
+
+def test_men_products_are_counted_apart(monkeypatch):
+    """크림이 이미 가득 차 있어도 남성용은 더 모으고, 남성용이 아닌 상품은 저장하지 않습니다."""
+    monkeypatch.setattr(collect, "MEN", {"크림": ["가"]})
+    save_product(Product("A000000000009", "크림", "별빛", "수분 크림", KNOWN))
+    rows = [{**ROW, "goods_no": f"A00000000000{n}", "name": name}
+            for n, name in enumerate(["진정 크림", "옴므 크림", "포맨 크림"], 1)]
+    answer = reply(json.dumps(rows, ensure_ascii=False), [f"https://x/?goodsNo={r['goods_no']}" for r in rows])
+    collect.find_products(researcher(answer), per_category=1, men=True)
+    assert [p.name for p in load_products()] == ["수분 크림", "옴므 크림"]
+
+
 def test_new_facts_replace_old_ones():
     save_product(Product("A000000000001", "크림", "별빛", "수분 크림", {"price": Fact("12000", URL)}))
     save_facts("A000000000001", {"price": Fact("9900", URL)})

@@ -103,7 +103,7 @@ def test_safety_is_the_same_for_every_level(monkeypatch, admin):
     for level in ("일반", "골드"):
         set_level(admin, "level7", level)
         claude = FakeClaude(understand={"kind": "recommend", "category": "크림", "concerns": ["건조"], "price_min": None,
-                                        "price_max": None, "wanted": [], "excluded": [], "pregnant": True, "traits": []})
+                                        "price_max": None, "wanted": [], "excluded": [], "pregnant": True, "traits": [], "men_only": False, "routine": False})
         result = ask_api(monkeypatch, headers, claude)[1][-1]["result"]
         assert claude.count(finder.VERIFY_RULES) == len(result["cards"]) > 0
         assert "레티놀" not in json.dumps(result["cards"], ensure_ascii=False)

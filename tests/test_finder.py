@@ -5,6 +5,7 @@ import re
 import threading
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from types import SimpleNamespace
 
 import anthropic
@@ -25,7 +26,8 @@ from app.products import Fact, Product, load_products, needs_price_check, save_p
 from app.users import add_admin, check_password, create_user
 
 ASK = {"kind": "recommend", "category": "크림", "concerns": ["건조"], "price_min": None,
-       "price_max": 20000, "wanted": [], "excluded": [], "pregnant": False, "traits": []}
+       "price_max": 20000, "wanted": [], "excluded": [], "pregnant": False, "traits": [],
+       "men_only": False, "routine": False}
 
 RECOMMEND_RULES, RECOMMEND_FIVE = (finder.RECOMMEND_RULES.format(shown=n) for n in (3, 5))
 
@@ -123,6 +125,48 @@ def numbers(result):
 
 
 # --- 고르기와 점수 (코드) ---
+
+
+def named(number, name, brand="별빛", **rest):
+    return replace(item(number, **rest), name=name, brand=brand)
+
+
+@pytest.mark.parametrize("product, expected", [
+    (named(1, "옴므 올인원 에센스"), True), (named(1, "포 맨 수분 로션"), True), (named(1, "맨 선스크린"), True),
+    (named(1, "수분 크림", brand="포맨트"), True), (named(1, "수분 크림", features="남성용, 보습"), True),
+    (named(1, "수분 크림", features="남성, 여성 모두"), False), (named(1, "맨들맨들 크림"), False),
+    (named(1, "Women Cream"), False), (item(1), False),
+])
+def test_for_men_needs_to_be_written(product, expected):
+    assert product.for_men == expected
+
+
+def test_men_products_come_first_but_do_not_beat_a_much_better_match():
+    men, same = named(5, "옴므 크림"), item(6)
+    dry = Conditions(concerns=(Concern.DRY,))
+    assert rank("건조", [same, men], dry)[0][1] is men
+    poor = named(7, "옴므 크림", ingredients="향료", features="산뜻함")
+    assert rank("건조", [poor, same], dry)[0][1] is same
+
+
+def test_men_only_removes_the_others():
+    save_product(named(5, "옴므 크림"))
+    result, _ = find(FakeClaude(understand={**ASK, "men_only": True}))
+    assert numbers(result) == [5] and result.cards[0]["for_men"] and "남성용만" in result.conditions
+
+
+def test_just_recommend_gives_one_of_each_basic():
+    """'그냥 추천해줘'라고 하면 씻고, 바르고, 햇빛 막는 순서로 하나씩 나옵니다."""
+    for number, category in ((5, "선크림"), (6, "올인원"), (7, "클렌징"), (8, "클렌징")):
+        save_product(item(number, category=category, rating="4.8"))
+    vague = {**ASK, "category": None, "concerns": [], "price_max": None, "routine": True}
+    result, _ = find(FakeClaude(understand=vague))
+    assert [card["category"] for card in result.cards] == ["클렌징", "올인원", "선크림"]
+    # 종류를 말했다면 Claude가 routine이라고 잘못 적어도 그 종류만 찾습니다.
+    result, _ = find(FakeClaude(understand={**vague, "category": "크림"}))
+    assert {card["category"] for card in result.cards} == {"크림"}
+
+
 
 
 def test_hard_conditions():
