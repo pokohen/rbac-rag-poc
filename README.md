@@ -219,6 +219,8 @@ flowchart TD
 | [app/sessions.py](app/sessions.py) | refresh 토큰으로 로그인 유지 |
 | [app/documents.py](app/documents.py) | 가짜 문서 14개 (청크 52개) |
 | [app/ingredients.py](app/ingredients.py) | 화장품 성분 문서 34개와 출처 (상품 찾기 기능 준비 중) |
+| [app/products.py](app/products.py) | 상품 정보와 출처 저장 (products.db, 저장소에는 올리지 않음) |
+| [app/collect.py](app/collect.py) | 웹 검색으로 상품 수집 (터미널 전용, 요금 한도 있음) |
 | [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
 | [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
 | [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |
@@ -230,5 +232,6 @@ flowchart TD
 | [app/index.html](app/index.html) | 사용자 화면 (회원가입, 로그인, 질문, 문서 열기) |
 | [tests/test_app.py](tests/test_app.py) | 위 약속들을 확인하는 테스트 |
 | [tests/test_ingredients.py](tests/test_ingredients.py) | 성분 문서의 출처와 이름 찾기 확인 |
+| [tests/test_collect.py](tests/test_collect.py) | 지어낸 상품과 출처 거르기, 요금 한도 확인 |
 
 이메일 확인, 비밀번호 재설정, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

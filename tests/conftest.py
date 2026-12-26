@@ -12,6 +12,7 @@ os.environ["JWT_SECRET"] = secrets.token_hex(32)
 # 실제 app.db를 건드리지 않도록 임시 폴더의 DB를 씁니다.
 _temp_dir = tempfile.TemporaryDirectory()
 os.environ["DB_PATH"] = os.path.join(_temp_dir.name, "test.db")
+os.environ["PRODUCTS_DB_PATH"] = os.path.join(_temp_dir.name, "products.db")
 
 
 @pytest.fixture(scope="session", autouse=True)
