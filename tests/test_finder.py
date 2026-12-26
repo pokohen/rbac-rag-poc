@@ -1,6 +1,8 @@
 """상품 찾기. 진짜 Claude 대신, 역할마다 정해 둔 답을 주는 가짜를 씁니다. 상품도 지어낸 것입니다."""
 
 import json
+import re
+import threading
 import sqlite3
 from contextlib import closing
 from types import SimpleNamespace
@@ -351,6 +353,28 @@ def test_price_is_used_for_seven_days(days, old):
     with products.connect() as db:
         db.execute("UPDATE product_facts SET checked_at = datetime('now', ?)", (f"-{days} days",))
     assert needs_price_check(load_products()[0]) == old
+
+
+def test_five_old_prices_are_searched_and_checked_at_the_same_time():
+    """떼어 두는 돈이 너무 크면 다섯이 동시에 돌지 못합니다. 그러면 barrier가 시간 초과로 실패합니다."""
+    for number in (5, 6, 7):
+        save_product(item(number))
+    make_prices_old()
+    searching, checking = threading.Barrier(5, timeout=5), threading.Barrier(5, timeout=5)
+
+    def search(content):
+        searching.wait()
+        return new_price(int(re.search(r"상품 번호 A(\d+)", content)[1]), 12000)
+
+    def verify(_):
+        checking.wait()
+        return {"claims": []}
+
+    claude = FakeClaude(search=search, verify=verify)
+    result, _ = find(claude, Options(shown=5))
+    assert [card["facts"]["price"]["value"] for card in result.cards] == ["12000"] * 5
+    [request, *_] = [call for call in claude.calls if "system" not in call]
+    assert request["tool_choice"] == {"type": "tool", "name": "web_search"}  # 검색을 건너뛰지 못하게
 
 
 def test_missing_price_is_searched_once_a_day():
