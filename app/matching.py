@@ -8,13 +8,11 @@
 성분 문서는 여기서 순위를 다시 매길 때(리랭크) 한 번, 추천 이유를 쓸 때 또 한 번 쓰입니다.
 """
 
-import math
 from dataclasses import dataclass
 
 from app import models
 from app.ingredients import Concern, Evidence, Ingredient, find_ingredients
 from app.products import Product
-from app.search import chunk_vector
 
 CATEGORIES = ("크림", "세럼", "토너패드", "클렌징", "선크림")
 EVIDENCE_WEIGHT = {Evidence.STRONG: 1.0, Evidence.SOME: 0.6}
@@ -120,9 +118,8 @@ def rank(
     if wanted.basis == "평점":
         scores = [trusted_rating(p) for p in fits]
     else:
-        vector = models.embed(question)
         scores = [
-            similarity(vector, p) + DESCRIPTION_WEIGHT * description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
+            models.similarity(question, product_text(p)) + DESCRIPTION_WEIGHT * description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
             for p in fits
         ]
     if wanted.basis == "성분" and use_ingredients:
@@ -143,12 +140,6 @@ def rank(
 def product_text(product: Product) -> str:
     names = ("skin_type", "features")
     return " ".join([product.category, product.name, *(value(product, n) for n in names)])
-
-
-def similarity(vector: list[float], product: Product) -> float:
-    other = chunk_vector(product_text(product))
-    lengths = math.hypot(*vector) * math.hypot(*other)
-    return math.sumprod(vector, other) / lengths if lengths else 0.0
 
 
 def description_fit(product: Product, wanted: Conditions) -> float:

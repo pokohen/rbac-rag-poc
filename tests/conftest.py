@@ -16,32 +16,33 @@ os.environ["PRODUCTS_DB_PATH"] = os.path.join(_temp_dir.name, "products.db")
 
 
 @pytest.fixture(scope="session", autouse=True)
-def demo_accounts():
-    from app.manage import seed_demo
+def member():
+    from app.users import create_user
 
-    seed_demo()
+    create_user("member", "member-password")
 
 
 @pytest.fixture(autouse=True)
-def fresh_attempts():
+def fresh_limits():
+    """앞 테스트의 로그인 횟수와 쓴 돈이 다음 테스트를 막지 않게 합니다."""
     from app import limits
+    from app.db import connect
 
     limits.attempts.clear()
+    with connect() as db:
+        db.execute("DELETE FROM spending")
 
 
 @pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
-    """모두가 키를 등록했다고 치고, Claude에는 연결되지 않는 상태로 만듭니다.
+    """키는 있지만 Claude에는 연결되지 않는 상태로 만듭니다. 테스트에서 요금이 나오는 일이 없습니다."""
+    from app import llm
 
-    실제 API를 불러 요금이 나오는 일이 없고, 답변은 근거를 이어 붙인 것이 됩니다.
-    """
-    from app import llm, main
-
-    def offline(_):
+    def offline():
         request = httpx2.Request("POST", "https://example.invalid")
         raise anthropic.APIConnectionError(request=request)
 
-    monkeypatch.setattr(main, "load_key", lambda _: "sk-ant-fake")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
     monkeypatch.setattr(llm, "new_client", offline)
 
 
@@ -50,19 +51,12 @@ def fake_models(request, monkeypatch):
     """큰 모델을 내려받지 않도록, 글자가 겹치는 정도로 흉내 냅니다. (models 표시 테스트는 진짜 사용)"""
     if "models" in request.keywords:
         return
-    from app import models, search
+    from app import models
 
     def embed(text):
         vector = [0.0] * 64
-        for pair in search.bigrams(text):
-            vector[(ord(pair[0]) * 31 + ord(pair[1])) % 64] += 1
+        for a, b in zip(text, text[1:]):
+            vector[(ord(a) * 31 + ord(b)) % 64] += 1
         return vector
 
-    def relevance(question, texts):
-        wanted = set(search.bigrams(question))
-        overlaps = [len(wanted & set(search.bigrams(t))) / max(len(wanted), 1) for t in texts]
-        return [overlap if overlap >= 0.6 else 0.0 for overlap in overlaps]
-
-    search.chunk_vector.cache_clear()
     monkeypatch.setattr(models, "embed", embed)
-    monkeypatch.setattr(models, "relevance", relevance)

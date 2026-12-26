@@ -2,7 +2,6 @@
 
 import sqlite3
 from dataclasses import dataclass
-from enum import IntEnum
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -14,28 +13,17 @@ password_hasher = PasswordHasher()
 DUMMY_HASH = password_hasher.hash("dummy")
 
 
-class Level(IntEnum):
-    """권한 등급. 숫자가 클수록 더 많이 볼 수 있습니다."""
-
-    STAFF = 1  # 일반
-    LEAD = 2  # 팀장
-    EXEC = 3  # 임원
-
-
 @dataclass(frozen=True)
 class User:
     username: str
-    level: Level
 
 
-def create_user(username: str, password: str, level: Level = Level.STAFF) -> bool:
+def create_user(username: str, password: str) -> bool:
     """계정을 만듭니다. 이미 있는 아이디면 아무것도 바꾸지 않고 False."""
     password_hash = password_hasher.hash(password)
     try:
         with connect() as db:
-            db.execute(
-                "INSERT INTO users VALUES (?, ?, ?)", (username, password_hash, int(level))
-            )
+            db.execute("INSERT INTO users VALUES (?, ?)", (username, password_hash))
     except sqlite3.IntegrityError:
         return False
     return True
@@ -48,9 +36,9 @@ def set_master(password: str) -> None:
         return
     with connect() as db:
         db.execute(
-            "INSERT INTO users VALUES ('master', ?, ?) "
+            "INSERT INTO users VALUES ('master', ?) "
             "ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash",
-            (password_hasher.hash(password), int(Level.EXEC)),
+            (password_hasher.hash(password),),
         )
         # 예전 비밀번호로 로그인해 둔 곳은 모두 로그아웃시킵니다.
         db.execute("DELETE FROM refresh_tokens WHERE username = 'master'")
@@ -60,28 +48,19 @@ def set_master(password: str) -> None:
 def check_password(username: str, password: str) -> User | None:
     with connect() as db:
         row = db.execute(
-            "SELECT password_hash, level FROM users WHERE username = ?", (username,)
+            "SELECT password_hash FROM users WHERE username = ?", (username,)
         ).fetchone()
     try:
         password_hasher.verify(row[0] if row else DUMMY_HASH, password)
     except VerifyMismatchError:
         return None
-    return User(username, Level(row[1])) if row else None
-
-
-def set_level(username: str, level: Level) -> bool:
-    """등급을 바꿉니다. 없는 아이디면 False. 터미널 명령과 관리자의 비밀 방에서만 부릅니다."""
-    with connect() as db:
-        cursor = db.execute(
-            "UPDATE users SET level = ? WHERE username = ?", (int(level), username)
-        )
-    return cursor.rowcount == 1
+    return User(username) if row else None
 
 
 def list_users() -> list[User]:
     with connect() as db:
-        rows = db.execute("SELECT username, level FROM users ORDER BY username").fetchall()
-    return [User(username, Level(level)) for username, level in rows]
+        rows = db.execute("SELECT username FROM users ORDER BY username").fetchall()
+    return [User(username) for (username,) in rows]
 
 
 def add_admin(username: str) -> bool:

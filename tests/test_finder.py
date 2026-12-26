@@ -352,7 +352,7 @@ def test_missing_price_is_searched_once_a_day():
 
 
 def ask_api(monkeypatch, headers, claude=None):
-    monkeypatch.setattr(llm, "new_client", lambda _: claude or FakeClaude())
+    monkeypatch.setattr(llm, "new_client", lambda: claude or FakeClaude())
     response = TestClient(app).post("/products/query", json={"question": "건조한데 크림"}, headers=headers)
     return response.status_code, [json.loads(line) for line in response.text.splitlines()]
 
@@ -369,14 +369,24 @@ def test_progress_comes_before_the_result(monkeypatch):
     assert lines[-1]["result"]["status"] == "ok"
 
 
-def test_login_and_key_are_required(monkeypatch):
-    client = TestClient(app)
-    for method, path in [("POST", "/products/query"), ("GET", "/products/history"), ("DELETE", "/products/history")]:
-        body = {"question": "크림"} if method == "POST" else None
-        assert client.request(method, path, json=body).status_code == 401
-    monkeypatch.setattr(main, "load_key", lambda _: None)
-    body = {"question": "크림"}
-    assert client.post("/products/query", json=body, headers=signed_in("shopper2")).status_code == 403
+def test_without_a_server_key_it_says_so(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert ask_api(monkeypatch, signed_in("shopper2"))[0] == 503
+
+
+def test_daily_budget_is_shared_and_survives_deleting_history(monkeypatch):
+    client, mine, other = TestClient(app), signed_in("spender1"), signed_in("spender2")
+    ask_api(monkeypatch, mine)
+    spent = llm.spent_today()
+    assert spent == pytest.approx(traces.recent_runs(1)[0]["cost"]) and spent > 0
+    client.delete("/products/history", headers=mine)  # 기록을 지워도 쓴 돈은 그대로
+    assert llm.spent_today() == spent
+    monkeypatch.setattr(llm, "DAILY_BUDGET", spent)
+    claude = FakeClaude()
+    assert ask_api(monkeypatch, other, claude)[0] == 429 and not claude.calls
+    with connect() as db:  # 다음 날이 되면 다시 받습니다.
+        db.execute("UPDATE spending SET day = date('now', '-1 day')")
+    assert ask_api(monkeypatch, other)[0] == 200
 
 
 def test_history_is_mine_and_deleting_it_deletes_the_traces(monkeypatch):

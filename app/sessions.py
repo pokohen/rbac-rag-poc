@@ -10,7 +10,7 @@ import time
 from hashlib import sha256
 
 from app.db import connect
-from app.users import Level, User
+from app.users import User
 
 LIFETIME = 7 * 24 * 60 * 60  # 초. 써도 늘어나지 않으므로 7일마다 다시 로그인합니다.
 
@@ -33,14 +33,12 @@ def create_session(user: User) -> str:
 
 
 def session_user(token: str) -> User | None:
-    """등급은 토큰이 아니라 DB에서 지금 값을 읽습니다. 그래서 바뀐 등급이 이때 적용됩니다."""
     with connect() as db:
         row = db.execute(
-            "SELECT username, level FROM refresh_tokens JOIN users USING (username)"
-            " WHERE token_hash = ? AND expires_at > ?",
+            "SELECT username FROM refresh_tokens WHERE token_hash = ? AND expires_at > ?",
             (hash_token(token), int(time.time())),
         ).fetchone()
-    return User(row[0], Level(row[1])) if row else None
+    return User(row[0]) if row else None
 
 
 def delete_session(token: str) -> None:
