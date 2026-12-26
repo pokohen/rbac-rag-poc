@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<title>스킨케어 상품 찾기</title>
+<title>남자 스킨케어 찾기</title>
 <style>
   /* 주요 색입니다. 연두(lime)는 배경에만 쓰고, 글자에는 잘 읽히도록 진한 초록(green)을 씁니다. */
   :root {
@@ -167,7 +167,7 @@
 </svg>
 <section id="login" hidden>
   <div id="card">
-    <div class="brand row"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span><strong>스킨케어 상품 찾기</strong></div>
+    <div class="brand row"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span><strong>남자 스킨케어 찾기</strong></div>
     <h2 id="login-title"></h2>
     <p class="muted" id="login-help"></p>
     <form id="login-form">
@@ -186,7 +186,7 @@
   <div id="shade"></div>
   <aside id="sidebar">
     <header class="brand">
-      <h1 class="grow"><button class="row" id="home" title="첫 화면으로"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span>스킨케어 상품 찾기</button></h1>
+      <h1 class="grow"><button class="row" id="home" title="첫 화면으로"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span>남자 스킨케어 찾기</button></h1>
       <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
     </header>
     <nav aria-label="메뉴">
@@ -224,7 +224,7 @@
     <div id="messages" tabindex="0" role="log" aria-label="대화 내역"></div>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
-      <input name="question" maxlength="500" placeholder="예: 민감성 피부인데 2만 원대 수분크림 추천해줘" aria-label="질문" autocomplete="off" required>
+      <input name="question" maxlength="500" placeholder="예: 면도하고 나면 따가운데 뭐 발라?" aria-label="질문" autocomplete="off" required>
       <button class="primary" aria-label="전송"><svg viewBox="0 0 24 24"><path d="M3 3l18 9-18 9 3-9zM6 12h14"/></svg></button>
     </form>
     </div>
@@ -241,7 +241,7 @@
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-const EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "세럼이랑 로션은 뭐가 달라?", "저녁에 바르는 순서 알려줘"];
+const EXAMPLES = ["뭐 발라야 할지 모르겠어, 그냥 추천해줘", "하나로 끝내는 올인원 추천해줘", "면도하고 나면 따가운데 뭐 발라?", "번들거리는 피부에 맞는 2만 원 이하 클렌징폼", "아침에 뭐부터 발라?"];
 const NOTE = "올리브영 공식 서비스가 아니라 공부용으로 만든 예제예요. 질문과 처리 과정은 서비스 개선을 위해 저장되고, 관리자가 아이디 없이 볼 수 있어요. '대화 지우기'를 누르면 함께 지워져요.";
 const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세요.";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
@@ -320,7 +320,7 @@ function setSignup(on) {
   $("login-title").textContent = on ? "처음 오셨나요?" : "안녕하세요!";
   $("login-help").textContent = on
     ? "아이디는 영문 소문자, 숫자, 밑줄(_)로 3~32자, 비밀번호는 8자 이상입니다."
-    : "피부 고민에 맞는 스킨케어 상품을 찾아 드려요.";
+    : "뭘 발라야 할지 모를 때, 대신 골라 드려요.";
   $("login-button").textContent = on ? "가입하고 시작하기" : "로그인";
   $("switch-text").textContent = on ? "이미 계정이 있나요?" : "계정이 없나요?";
   $("switch").textContent = on ? "로그인" : "회원가입";
@@ -519,7 +519,7 @@ function addMessage(chat, text, mine = false, date = new Date()) {
 }
 
 function greet(chat) {
-  const hello = addMessage(chat, "피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요. 제품 종류의 차이나 바르는 순서도 물어보세요.");
+  const hello = addMessage(chat, "뭘 사야 할지 몰라도 괜찮아요. '그냥 추천해줘'라고만 해도 올리브영 상품에서 골라 드려요. 피부 고민이나 예산을 알려 주시면 더 잘 맞게 찾아요.");
   add(hello, "p", NOTE, "muted");
   addExamples(hello);
 }
@@ -665,12 +665,13 @@ function addLink(parent, text, url, className = "") {
   return link;
 }
 
-function addCard(parent, { brand, name, category, url, reason, facts, ingredients, cautions }) {
+function addCard(parent, { brand, name, category, url, reason, facts, ingredients, cautions, for_men }) {
   const won = (value) => `${Number(value).toLocaleString("ko-KR")}원`;
   const day = (fact) => readDate(fact.checked_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
   const card = add(parent, "section", "", "card");
   const title = add(card, "div");
-  add(title, "span", `${brand} · ${category}`, "muted");
+  add(title, "span", `${brand} · ${category} `, "muted");
+  if (for_men) add(title, "span", "남성용", "badge"); // 예전에 저장한 답에는 없습니다.
   add(title, "h3", name);
 
   const price = add(card, "div");
@@ -739,7 +740,7 @@ function show(next) {
   $("clear").hidden = view !== "products" || current.id === null;
   $("place").textContent = { products: current.title, traces: "실행 기록", members: "회원 관리" }[view];
   $("place-help").textContent = {
-    products: "스킨케어 상품 찾기", traces: "상품 찾기의 단계별 시간과 비용", members: "회원 등급 바꾸기",
+    products: "남자 스킨케어 찾기", traces: "상품 찾기의 단계별 시간과 비용", members: "회원 등급 바꾸기",
   }[view];
   $("trace-channel").setAttribute("aria-current", view === "traces" ? "page" : "false");
   $("member-channel").setAttribute("aria-current", view === "members" ? "page" : "false");

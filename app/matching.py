@@ -9,12 +9,14 @@
 """
 
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from app import models
 from app.ingredients import Concern, Evidence, Ingredient, find_ingredients
 from app.products import Product
 
-CATEGORIES = ("크림", "세럼", "토너패드", "클렌징", "선크림")
+CATEGORIES = ("올인원", "스킨", "크림", "세럼", "토너패드", "클렌징", "선크림")
+ROUTINE = ("클렌징", "올인원", "선크림")  # 무엇을 살지 모르는 손님에게 권하는 기본 세 가지. 바르는 순서입니다.
 EVIDENCE_WEIGHT = {Evidence.STRONG: 1.0, Evidence.SOME: 0.6}
 # 상품 설명에 이 말이 있으면 그 고민을 다루는 상품으로 봅니다.
 CONCERN_WORDS = {
@@ -37,6 +39,8 @@ SKIN_WORDS = {
 # 성분만 크게 보면(3:1), 흔한 성분 하나 때문에 정작 그 고민을 위해 나온 상품이 밀렸습니다. (docs/evaluation.md)
 INGREDIENT_WEIGHT = 2  # 성분이 맞는 정도(0~1)
 DESCRIPTION_WEIGHT = 2  # 상품이 내세우는 피부 타입과 특징이 맞는 정도(0~1)
+MEN_WEIGHT = 0.7  # 남성용이라고 적힌 상품에 더하는 점수. 고민에 훨씬 잘 맞는 공용 상품은 이길 수 있을 만큼만 줍니다.
+MEN_RATING = 0.3  # 평점이 기준일 때 더하는 점수
 USUAL_RATING = 4.7  # 거의 모든 상품이 4.7~4.9입니다.
 USUAL_REVIEWS = 50  # 리뷰가 이보다 적으면 평점을 덜 믿습니다. 리뷰 수를 모르면 이만큼이라고 봅니다.
 
@@ -51,6 +55,8 @@ class Conditions:
     excluded: tuple[str, ...] = ()
     pregnant: bool = False
     traits: tuple[str, ...] = ()  # 톤업, 산뜻한, 비건처럼 성분도 고민도 아닌 특징
+    men_only: bool = False  # 남성용이라고 적힌 상품만 원함
+    routine: bool = False  # 종류를 정하지 않고 통째로 추천해 달라고 함
 
     @property
     def basis(self) -> str:
@@ -93,6 +99,8 @@ def broken_condition(product: Product, wanted: Conditions) -> str | None:
     """
     if wanted.category and product.category != wanted.category:
         return "종류가 다름"
+    if wanted.men_only and not product.for_men:
+        return "남성용이라고 적혀 있지 않음"
     if price := value(product, "price"):
         if wanted.price_min is not None and int(price) < wanted.price_min:
             return "가격이 조건보다 낮음"
@@ -116,10 +124,13 @@ def rank(
     if not fits:
         return []
     if wanted.basis == "평점":
-        scores = [trusted_rating(p) for p in fits]
+        scores = [trusted_rating(p) + MEN_RATING * p.for_men for p in fits]
     else:
         scores = [
-            models.similarity(question, product_text(p)) + DESCRIPTION_WEIGHT * description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
+            models.similarity(question, product_text(p))
+            + DESCRIPTION_WEIGHT * description_fit(p, wanted)
+            + (trusted_rating(p) or USUAL_RATING) / 10
+            + MEN_WEIGHT * p.for_men
             for p in fits
         ]
     if wanted.basis == "성분" and use_ingredients:
@@ -135,6 +146,16 @@ def rank(
         return (not has_budget or "price" in pair[1].facts, pair[0])
 
     return sorted(zip(scores, fits), key=order, reverse=True)
+
+
+def one_of_each(ranked: list[tuple[float, Product]]) -> list[tuple[float, Product]]:
+    """기본 세 가지를 종류마다 돌아가며 하나씩: 클렌징 1위, 올인원 1위, 선크림 1위, 클렌징 2위...
+
+    잘 모르고 사는 손님이므로, 성분을 확인한 상품을 먼저 권합니다.
+    """
+    ranked = sorted(ranked, key=lambda pair: "ingredients" not in pair[1].facts)
+    rows = [[pair for pair in ranked if pair[1].category == category] for category in ROUTINE]
+    return [pair for level in zip_longest(*rows) for pair in level if pair]
 
 
 def product_text(product: Product) -> str:
