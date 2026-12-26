@@ -8,13 +8,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import evaluate, llm, models, robots, sessions, traces
 from app.auth import create_token, current_user, unauthorized
+from app.db import upgrade
 from app.finder import Finder, Result
-from app.history import delete_messages, recent_messages, save_message
+from app.history import create_chat, delete_chat, find_chat, list_chats, recent_messages, save_message
 from app.limits import limit_attempts
 from app.matching import product_text
 from app.products import load_products
@@ -27,6 +29,7 @@ RUNS_SHOWN = 50  # 관리자에게 보여줄 실행 기록 수
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    upgrade()
     # .env에 적은 비밀번호로 관리자 계정을 준비합니다. 비워 두면 아무것도 하지 않습니다.
     if master_password := os.environ.get("MASTER_PASSWORD"):
         set_master(master_password)
@@ -69,6 +72,7 @@ class SignupRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+    chat_id: int | None = Field(None, ge=1, lt=2**63)  # 비우면 새 대화를 만듭니다.
 
 
 def not_found() -> HTTPException:
@@ -124,18 +128,30 @@ def logout(response: Response, refresh_token: str = Cookie("")):
 # --- 상품 찾기 ---
 
 
+def my_chat(chat_id: int = PathParam(ge=1, lt=2**63), user: User = Depends(current_user)) -> dict:
+    """남의 대화와 없는 대화는 똑같은 404입니다. 번호를 바꿔 가며 찔러 봐도 알 수 있는 것이 없습니다."""
+    chat = find_chat(user.username, chat_id)
+    if chat is None:
+        raise not_found()
+    return chat
+
+
 @app.post("/products/query")
 def query_products(body: QueryRequest, user: User = Depends(current_user)):
-    """오래 걸리므로, 단계가 끝날 때마다 한 줄씩 보냅니다(NDJSON). 마지막 줄이 결과입니다."""
+    """오래 걸리므로, 단계가 끝날 때마다 한 줄씩 보냅니다(NDJSON). 첫 줄은 대화, 마지막 줄은 결과입니다."""
     if not llm.has_key():
         raise HTTPException(503, "Claude API key is not configured")
     if llm.spent_today() >= llm.DAILY_BUDGET:
         raise HTTPException(429, "Daily budget exceeded")
-    lines = find_products(user.username, body.question)
+    if body.chat_id is None:
+        chat = create_chat(user.username, body.question)
+    else:
+        chat = my_chat(body.chat_id, user)
+    lines = find_products(chat, body.question)
     return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
-def find_products(username: str, question: str) -> Iterator[str]:
+def find_products(chat: dict, question: str) -> Iterator[str]:
     previous = [
         {
             "question": m["question"],
@@ -144,37 +160,42 @@ def find_products(username: str, question: str) -> Iterator[str]:
                 for c in m["result"]["cards"]
             ],
         }
-        for m in recent_messages(username, PREVIOUS_SEARCHES)
+        for m in recent_messages(chat["id"], PREVIOUS_SEARCHES)
     ]
     started, status, finder = time.monotonic(), "stopped", None
     try:
+        yield json.dumps({"chat": chat}, ensure_ascii=False) + "\n"
         with llm.new_client() as client:
             finder = Finder(client)
             for event in finder.run(question, previous):
                 if isinstance(event, Result):
                     status = event.status
                     if status not in ("unavailable", "empty"):
-                        save_message(username, question, vars(event))
+                        save_message(chat["id"], question, vars(event))
                     yield json.dumps({"result": vars(event)}, ensure_ascii=False) + "\n"
                 else:
-                    yield json.dumps({"done": event.name, "attempt": event.attempt}, ensure_ascii=False) + "\n"
+                    line = {"done": event.name, "attempt": event.attempt, "kind": event.result.get("kind")}
+                    yield json.dumps(line, ensure_ascii=False) + "\n"
     finally:  # 중간에 창을 닫거나 오류가 나도 거기까지의 기록과 쓴 돈은 남깁니다.
         if finder:
             llm.add_spending(finder.researcher.spent)
         ms = round((time.monotonic() - started) * 1000)
-        traces.save_run(username, question, status, ms, finder.steps if finder else [])
+        traces.save_run(chat["id"], question, status, ms, finder.steps if finder else [])
 
 
-@app.get("/products/history")
-def get_product_history(user: User = Depends(current_user)):
-    return recent_messages(user.username, HISTORY_SHOWN)
+@app.get("/chats")
+def get_chats(user: User = Depends(current_user)):
+    return list_chats(user.username)
 
 
-@app.delete("/products/history", status_code=204)
-def delete_product_history(user: User = Depends(current_user)):
-    """대화와 함께, 질문이 남아 있는 실행 기록도 지웁니다."""
-    delete_messages(user.username)
-    traces.delete_runs(user.username)
+@app.get("/chats/{chat_id}")
+def get_chat(chat: dict = Depends(my_chat)):
+    return recent_messages(chat["id"], HISTORY_SHOWN)
+
+
+@app.delete("/chats/{chat_id}", status_code=204)
+def remove_chat(chat: dict = Depends(my_chat), user: User = Depends(current_user)):
+    delete_chat(user.username, chat["id"])
 
 
 # --- 관리자만 보는 실행 기록 ---

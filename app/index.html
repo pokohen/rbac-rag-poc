@@ -6,35 +6,40 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>스킨케어 상품 찾기</title>
 <style>
-  :root { color-scheme:dark; --line:#373841; --muted:#b0b2c3; --purple:#b6afff; --accent:#6254de; --mint:#72e3c8 }
-  * { box-sizing:border-box; min-width:0; scrollbar-width:thin; scrollbar-color:#595967 transparent }
+  /* 주요 색입니다. 연두(lime)는 배경에만 쓰고, 글자에는 잘 읽히도록 진한 초록(green)을 씁니다. */
+  :root {
+    color-scheme:light;
+    --text:#20241a; --muted:#5d6553; --line:#e2e8d6; --paper:#fff; --side:#f6f9ee; --soft:#eef6d9;
+    --lime:#a5d63a; --green:#4a7310; --green-dark:#3a5c0b; --point:#c2412d; --warn:#8a5200;
+  }
+  * { box-sizing:border-box; min-width:0; scrollbar-width:thin; scrollbar-color:#c3cdb0 transparent }
   [hidden] { display:none !important }
-  body { margin:0; background:#22232b; color:#f4f4fa; font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; word-break:keep-all }
+  body { margin:0; background:var(--paper); color:var(--text); font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; word-break:keep-all }
   h1,h2,p,ul { margin:0; padding:0 }
   h1,h2 { font-size:16px }
   button,input { font:inherit; color:inherit; border:none; padding:0; border-radius:6px }
   button,summary { cursor:pointer; background:none }
-  button:hover { background:#ffffff10; color:white }
+  button:hover { background:#0000000a }
   button:disabled { opacity:.55; cursor:wait }
-  :focus-visible { outline:2px solid var(--mint); outline-offset:1px }
-  input { width:100%; background:#13141b; padding:10px; border:1px solid var(--line) }
-  input::placeholder { color:#aaabbb }
+  :focus-visible { outline:2px solid var(--green); outline-offset:1px }
+  input { width:100%; background:var(--paper); padding:10px; border:1px solid #b3bf9c }
+  input::placeholder { color:#6b7360 }
   @media(pointer:coarse) { input { font-size:16px } }
   svg { display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none }
   .row,header,footer { display:flex; align-items:center; gap:10px }
   .grow { flex:1 }
   .muted,time,code { font-size:12px; color:var(--muted) }
-  .error { color:#ff9baf }
-  .primary { background:var(--accent); color:white; padding:10px; font-weight:650 }
-  .primary:hover { background:#7164ec }
-  .link { color:var(--purple); padding:6px }
-  .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#8be1cd; color:#15383a; border-radius:50%; font-weight:800; font-size:17px }
-  .bot { background:#7869f6; color:white }
+  .error { color:var(--point) }
+  .primary { background:var(--green); color:white; padding:10px; font-weight:650 }
+  .primary:hover { background:var(--green-dark) }
+  .link { color:var(--green); padding:6px }
+  .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#ffe3dc; color:#8f2c1c; border-radius:50%; font-weight:800; font-size:17px }
+  .bot { background:var(--lime); color:#2c4508 }
   .bot svg { width:26px; height:26px }
 
   /* 로그인과 회원가입 */
-  #login { min-height:100dvh; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at top,#37335c,transparent 70%),#16171e }
-  #card { width:min(374px,100%); padding:26px; border-radius:15px; background:#22232c; border:1px solid #424353; box-shadow:0 18px 55px #0004 }
+  #login { min-height:100dvh; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at top,#dcefac,transparent 70%),var(--side) }
+  #card { width:min(374px,100%); padding:26px; border-radius:15px; background:var(--paper); border:1px solid var(--line); box-shadow:0 18px 55px #4a731022 }
   #login-title { margin:20px 0 4px; font-size:23px }
   #login-form { display:grid; gap:14px; margin:18px 0 10px }
   label { font-size:13px; font-weight:600 }
@@ -44,17 +49,25 @@
   /* 왼쪽 메뉴와 계정 */
   #app { height:100dvh; display:flex }
   aside,main { display:flex; flex-direction:column }
-  aside { width:244px; background:#191a21; border-right:1px solid var(--line) }
+  aside { width:244px; background:var(--side); border-right:1px solid var(--line) }
   header { height:54px; flex:none; padding:0 18px; border-bottom:1px solid var(--line) }
   .brand .avatar { width:31px; height:31px; border-radius:10px }
   nav { flex:1; overflow:auto; padding:14px 10px }
-  nav button { width:100%; padding:5px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
-  nav button[aria-current="page"] { background:#363353; color:#f3f1ff; font-weight:650 }
-  nav>button svg,#topic { color:var(--purple) }
-  footer { padding:13px; background:#13141b }
+  nav button { width:100%; padding:5px 10px; text-align:left; color:#434a38; font-weight:500 }
+  nav button[aria-current="page"] { background:#dcedb0; color:#2c4508; font-weight:650 }
+  #new-chat { background:var(--lime); color:#243806; font-weight:700; margin-bottom:8px }
+  #new-chat svg { color:inherit }
+  #new-chat:hover { background:#97c92c }
+  #chats-title { margin:16px 10px 6px; font-size:12px; color:var(--muted); font-weight:600 }
+  #chat-list { display:grid; gap:2px }
+  #chat-list button,#place { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  #clear { flex:none }
+  .description { flex:none }
+  nav>button svg,#topic { color:var(--green) }
+  footer { padding:13px; border-top:1px solid var(--line) }
   footer .avatar { position:relative }
-  footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:var(--mint); border:3px solid #13141b; width:9px; height:9px; border-radius:50% }
-  #logout { font-size:12px; padding:6px; flex:none; color:#ced0de }
+  footer .avatar::after { content:""; position:absolute; bottom:-1px; right:-1px; background:#6aa51a; border:3px solid var(--side); width:9px; height:9px; border-radius:50% }
+  #logout { font-size:12px; padding:6px; flex:none; color:var(--muted) }
   .mobile,#shade { display:none }
 
   /* 메시지는 아래부터 채우고, 입력창은 항상 보이게 둡니다. */
@@ -65,30 +78,29 @@
   #clear-dialog { max-width:min(380px,94%) }
   #clear-dialog p { margin:12px 0 }
   #clear-dialog .row { justify-content:flex-end }
-  .description { border-left:1px solid #464753; padding-left:14px; margin-left:5px; font-size:13px }
+  .description { border-left:1px solid var(--line); padding-left:14px; margin-left:5px; font-size:13px }
   #messages { flex:1; overflow:auto; padding:16px 0 }
   .stream { min-height:100%; display:flex; flex-direction:column; justify-content:flex-end }
   article { display:flex; gap:12px; padding:9px 22px }
-  article:hover { background:#0001 }
+  article:hover { background:#4a731008 }
   article .avatar { margin-top:3px }
-  article .row { gap:7px; flex-wrap:wrap; color:var(--purple) }
-  .mine .row { color:var(--mint) }
-  .badge { font-size:11px; padding:0 5px; background:#49427c; border-radius:4px; color:#edeaff; font-weight:650 }
-  .mine .badge { background:#214842; color:#98f1dc }
-  .text { white-space:pre-wrap; color:#e0e0ec; margin-top:3px; max-width:80ch }
+  article .row { gap:7px; flex-wrap:wrap; color:var(--green) }
+  .mine .row { color:var(--text) }
+  .badge { font-size:11px; padding:0 5px; background:var(--soft); border-radius:4px; color:var(--green-dark); font-weight:650 }
+  .text { white-space:pre-wrap; margin-top:3px; max-width:80ch }
   .divider { display:flex; align-items:center; gap:12px; margin:14px 22px }
   .divider::before,.divider::after { content:""; height:1px; background:var(--line); flex:1 }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
-  .chip { border:1px solid #514e77; padding:6px 10px; background:#302f46; color:#d6d1ff; font-size:13px }
-  .chip:hover { background:#464264 }
+  .chip { border:1px solid #c5dd8c; padding:6px 10px; background:var(--soft); color:var(--green-dark); font-size:13px }
+  .chip:hover { background:#dcedb0 }
   details { margin-top:7px; max-width:700px }
-  summary { color:var(--purple); width:fit-content; font-size:13px; font-weight:600 }
-  #ask-form { margin:0 20px 18px; background:#31323f; border:1px solid #494a5b; border-radius:12px; padding:7px 8px 7px 16px; color:var(--muted) }
-  #ask-form input { background:none; border:none; padding:6px 0; color:white; outline:none }
-  #ask-form:focus-within { border-color:var(--purple) }
+  summary { color:var(--green); width:fit-content; font-size:13px; font-weight:600 }
+  #ask-form { margin:0 20px 18px; background:var(--paper); border:1px solid #c3cdb0; border-radius:12px; padding:7px 8px 7px 16px; color:var(--muted) }
+  #ask-form input { background:none; border:none; padding:6px 0; color:var(--text); outline:none }
+  #ask-form:focus-within { border-color:var(--green) }
   #ask-form button { padding:8px }
-  dialog { width:min(580px,94%); background:#24252f; color:inherit; border:1px solid #474856; border-radius:12px; padding:20px }
-  dialog::backdrop,#shade { background:#090a10bb }
+  dialog { width:min(580px,94%); background:var(--paper); color:inherit; border:1px solid var(--line); border-radius:12px; padding:20px }
+  dialog::backdrop,#shade { background:#20241a80 }
   @media(max-width:700px) {
     .mobile { display:block; padding:5px }
     aside { display:none; position:fixed; inset:0 auto 0 0; z-index:2; width:min(280px,88%) }
@@ -103,22 +115,30 @@
   }
   /* 상품 카드 */
   .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; margin-top:10px; max-width:1000px }
-  .card { display:flex; flex-direction:column; gap:7px; background:#1a1b23; border:1px solid var(--line); border-radius:10px; padding:13px 15px }
+  .card { display:flex; flex-direction:column; gap:7px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:13px 15px }
   .card h3 { margin:0; font-size:15px }
-  .card .price { font-size:17px; font-weight:700 }
+  .card .price { font-size:17px; font-weight:700; color:var(--point) }
   .card s { font-size:12px; color:var(--muted) }
-  .card .reason { background:#262540; border-radius:7px; padding:8px 11px }
+  .card .reason { background:var(--soft); border-radius:7px; padding:8px 11px }
   .card dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px }
   .card dt { color:var(--muted) }
   .card dd { margin:0 }
-  .card a { color:var(--purple) }
+  .card a { color:var(--green) }
   .card .shop { margin-top:auto; padding-top:4px; font-weight:600 }
-  .caution { color:#ffd08a; font-size:13px }
-  .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#ced0de }
+  .caution { color:var(--warn); font-size:13px }
+  .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#434a38 }
+
+  /* 종류와 순서 설명 */
+  .guide { display:grid; gap:8px; margin-top:10px; max-width:720px }
+  .guide section { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px 14px }
+  .guide .row { color:inherit }
+  .guide .number { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--green); color:white; font-size:12px; font-weight:700 }
+  .guide p { margin-top:4px }
+  .guide a { color:var(--green) }
 
   /* 실행 기록 (관리자) */
   #traces { flex:1; overflow:auto; padding:16px 22px }
-  #traces details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
+  #traces details { max-width:900px; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:9px 14px }
   #traces summary { width:auto; color:inherit; font-weight:400 }
   #traces table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px }
   #traces th,#traces td { text-align:left; vertical-align:top; padding:5px 10px 5px 0; border-top:1px solid var(--line) }
@@ -133,7 +153,7 @@
   <symbol id="robot" viewBox="0 0 24 24">
     <path d="M12 6V3m-1 0h2M2 12v3m20-3v3"/>
     <rect x="4" y="7" width="16" height="13" rx="5" fill="white"/>
-    <path d="M9 12v2m6-2v2" stroke="#5143bd" stroke-width="2.4"/>
+    <path d="M9 12v2m6-2v2" stroke="#4a7310" stroke-width="2.4"/>
   </symbol>
   <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></symbol>
 </svg>
@@ -163,8 +183,10 @@
       <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
     </header>
     <nav aria-label="메뉴">
-      <button class="row" id="product-channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></svg>상품 찾기</button>
+      <button class="row" id="new-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새로 만들기</button>
       <button class="row" id="trace-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>실행 기록</button>
+      <h2 id="chats-title">내 대화</h2>
+      <div id="chat-list"></div>
     </nav>
     <footer>
       <span class="avatar" id="initial" aria-hidden="true"></span>
@@ -186,7 +208,7 @@
       <div id="trace-list"></div>
     </section>
     <div id="chat">
-    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div class="stream" id="stream"></div></div>
+    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"></div>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
       <input name="question" maxlength="500" placeholder="예: 민감성 피부인데 2만 원대 수분크림 추천해줘" aria-label="질문" autocomplete="off" required>
@@ -196,17 +218,17 @@
   </main>
 </div>
 <dialog id="clear-dialog" aria-labelledby="clear-title">
-  <h2 id="clear-title">지난 대화를 모두 지울까요?</h2>
-  <p id="clear-help">내 질문과 답변, 처리 과정 기록이 모두 삭제되고 되돌릴 수 없습니다.</p>
+  <h2 id="clear-title">이 대화를 지울까요?</h2>
+  <p id="clear-help">이 대화의 질문과 답변, 처리 과정 기록이 삭제되고 되돌릴 수 없습니다.</p>
   <p class="error" role="alert" id="clear-error"></p>
   <div class="row">
     <button class="link" id="clear-cancel">취소</button>
-    <button class="primary" id="clear-confirm">모두 지우기</button>
+    <button class="primary" id="clear-confirm">지우기</button>
   </div>
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-const EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "향료 없는 건성용 크림 있어?", "지성 피부용 3만 원 이하 선크림"];
+const EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "세럼이랑 로션은 뭐가 달라?", "저녁에 바르는 순서 알려줘"];
 const NOTE = "올리브영 공식 서비스가 아니라 공부용으로 만든 예제예요. 질문과 처리 과정은 서비스 개선을 위해 저장되고, 관리자가 아이디 없이 볼 수 있어요. '대화 지우기'를 누르면 함께 지워져요.";
 const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세요.";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
@@ -217,6 +239,8 @@ const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시�
 let token = null;
 let session = 0; // 같은 토큰이 다시 발급되어도 이전 로그인과 구분합니다.
 let signingUp = false;
+let chats = []; // 왼쪽 목록에 보이는 대화들. 하나의 모양은 makeChat을 보세요.
+let current = null; // 지금 보고 있는 대화
 
 async function send(path, body, method) {
   const headers = {};
@@ -299,10 +323,11 @@ function showLogin(message = "") {
   token = null;
   $("clear-dialog").close();
   $("clear").disabled = $("clear-confirm").disabled = false;
-  show("products");
+  chats = [];
+  current = null;
   $("trace-channel").hidden = true;
   setMenu(false);
-  for (const id of ["stream", "who", "initial", "trace-list", "trace-status", "eval-list"]) {
+  for (const id of ["messages", "chat-list", "who", "initial", "trace-list", "trace-status", "eval-list"]) {
     $(id).replaceChildren();
   }
   for (const form of document.forms) {
@@ -327,24 +352,20 @@ async function showApp() {
 
   const started = session;
   try {
-    const [history, runs] = await Promise.all([api("/products/history"), api("/admin/runs")]);
+    const [list, runs] = await Promise.all([api("/chats"), api("/admin/runs")]);
     if (started !== session) return;
-    if (history.status === 401) return showLogin(EXPIRED);
-    if (history.status !== 200) return showLogin(OFFLINE);
+    if (list.status === 401) return showLogin(EXPIRED);
+    if (list.status !== 200) return showLogin(OFFLINE);
     // 메뉴를 숨기는 것은 편의일 뿐입니다. 관리자가 아니면 서버가 404로 막습니다.
     $("trace-channel").hidden = runs.status !== 200;
-    for (const message of history.data) {
-      const date = readDate(message.created_at);
-      addMessage(message.question, true, date);
-      showResult(addMessage("", false, date), message.result);
-    }
-    if (history.data.length) add($("stream"), "p", "여기까지 지난 대화입니다", "muted divider");
+    chats = list.data.map(makeChat);
   } catch {
     if (started === session) showLogin(OFFLINE);
     return;
   }
   $("ask-form").elements.question.disabled = false;
-  greet();
+  if (chats.length) openChat(chats[0]);
+  else newChat();
 }
 
 onSubmit("login-form", async (form) => {
@@ -374,13 +395,89 @@ onSubmit("login-form", async (form) => {
   }
 });
 
-// --- 대화 ---
+// --- 대화 탭 ---
+
+// 대화마다 메시지를 담는 상자(box)를 따로 둡니다. 답을 기다리는 동안 다른 탭을 봐도
+// 답변은 원래 대화의 상자에 쌓입니다.
+function makeChat({ id = null, title = "새 대화" } = {}) {
+  const box = document.createElement("div");
+  box.className = "stream";
+  return { id, title, box, loaded: id === null, asked: false };
+}
+
+function newChat() {
+  // 아직 아무것도 묻지 않은 새 대화를 보고 있다면 또 만들지 않습니다.
+  if (current?.id !== null || current.asked) {
+    current = makeChat();
+    greet(current);
+  }
+  openChat(current);
+}
+
+async function openChat(chat) {
+  current = chat;
+  $("messages").replaceChildren(chat.box);
+  show("products");
+  $("messages").scrollTop = $("messages").scrollHeight;
+  $("ask-form").elements.question.focus();
+  if (chat.loaded || chat.loading) return;
+
+  const started = session;
+  chat.loading = true;
+  chat.box.replaceChildren();
+  const status = add(chat.box, "p", "불러오는 중…", "muted divider");
+  try {
+    const { status: code, data } = await api(`/chats/${chat.id}`);
+    if (started !== session) return;
+    if (code === 401) return showLogin(EXPIRED);
+    if (code === 404) return forget(chat); // 다른 창에서 지운 대화
+    if (code !== 200) throw new Error(code);
+    status.remove();
+    for (const message of data) {
+      const date = readDate(message.created_at);
+      addMessage(chat, message.question, true, date);
+      showResult(addMessage(chat, "", false, date), message.result);
+    }
+    if (!data.length) greet(chat); // 첫 질문이 실패해 저장된 답이 없는 대화
+    chat.loaded = true;
+    if (current === chat) $("messages").scrollTop = $("messages").scrollHeight;
+  } catch {
+    if (started === session) status.textContent = "불러오지 못했습니다. 왼쪽에서 대화를 다시 눌러 주세요.";
+  } finally {
+    chat.loading = false;
+  }
+}
+
+function forget(chat) {
+  chats = chats.filter((other) => other !== chat);
+  if (current !== chat) return drawChats();
+  current = null;
+  if (chats.length) openChat(chats[0]);
+  else newChat();
+}
+
+function drawChats() {
+  const reading = !$("chat").hidden;
+  $("chat-list").replaceChildren();
+  for (const chat of chats) {
+    const button = add($("chat-list"), "button", chat.title);
+    button.title = chat.title;
+    button.setAttribute("aria-current", reading && chat === current ? "page" : "false");
+    button.onclick = () => {
+      setMenu(false);
+      openChat(chat);
+    };
+  }
+  if (!chats.length) add($("chat-list"), "p", "아직 대화가 없어요.", "muted").style.padding = "0 10px";
+}
+
+// --- 메시지 ---
 
 // SQLite 시각은 UTC입니다. Z를 붙여 읽은 뒤 기기의 현지 시각으로 표시합니다.
 const readDate = (text) => new Date(text.replace(" ", "T") + "Z");
 
-function addMessage(text, mine = false, date = new Date()) {
-  const row = add($("stream"), "article", "", mine ? "mine" : "");
+function addMessage(chat, text, mine = false, date = new Date()) {
+  const row = add(chat.box, "article", "", mine ? "mine" : "");
   if (mine) add(row, "span", $("initial").textContent, "avatar").setAttribute("aria-hidden", "true");
   else row.append(document.querySelector(".brand .avatar").cloneNode(true));
   const body = add(row, "div", "", "grow");
@@ -395,8 +492,8 @@ function addMessage(text, mine = false, date = new Date()) {
   return body;
 }
 
-function greet() {
-  const hello = addMessage("피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요.");
+function greet(chat) {
+  const hello = addMessage(chat, "피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요. 제품 종류의 차이나 바르는 순서도 물어보세요.");
   add(hello, "p", NOTE, "muted");
   addExamples(hello);
 }
@@ -415,14 +512,16 @@ function addExamples(bubble) {
 }
 
 onSubmit("ask-form", async (form) => {
-  const askedWith = session;
-  $("clear").disabled = true; // 답변이 저장되기 전에 지우면 그 대화만 남습니다.
-  addMessage(form.get("question"), true);
+  const askedWith = session, chat = current;
+  if (!chat.loaded) return; // 지난 대화를 아직 불러오는 중
+  chat.asked = true;
+  $("clear").disabled = true; // 답을 받는 중에는 지우지 않습니다.
+  addMessage(chat, form.get("question"), true);
   $("ask-form").reset();
   $("ask-form").elements.question.focus();
-  const reply = addMessage(PROGRESS.시작);
+  const reply = addMessage(chat, PROGRESS.시작);
   try {
-    await findProducts(form.get("question"), reply, askedWith);
+    await findProducts(chat, form.get("question"), reply, askedWith);
   } catch {
     if (session === askedWith) reply.querySelector("p").textContent = OFFLINE;
   } finally {
@@ -437,18 +536,20 @@ onSubmit("ask-form", async (form) => {
 const PROGRESS = {
   "시작": "어떤 상품을 찾으시는지 읽고 있어요…",
   "조건 분석": "조건에 맞는 상품을 찾고 있어요…",
+  "설명할 질문": "자료를 보며 설명을 쓰고 있어요…",
   "검색": "성분 문서를 보며 추천 이유를 쓰고 있어요…",
   "추천": "가격을 확인하고 있어요…",
   "정보 보충": "추천이 조건과 근거에 맞는지 검사하고 있어요…",
+  "설명": "마무리하고 있어요…",
   "검증": "마무리하고 있어요…",
 };
 
-async function findProducts(question, reply, askedWith) {
+async function findProducts(chat, question, reply, askedWith) {
   const text = reply.querySelector("p");
   const request = () => fetch("/products/query", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, chat_id: chat.id }),
   });
   let response = await request();
   if (response.status === 401 && await renew()) response = await request();
@@ -456,6 +557,7 @@ async function findProducts(question, reply, askedWith) {
   if (response.status === 401) return showLogin(EXPIRED);
   if (response.status !== 200) {
     text.textContent = {
+      404: "다른 창에서 지운 대화예요. '새로 만들기'를 눌러 다시 질문해 주세요.",
       429: "오늘 쓸 수 있는 양을 모두 썼어요. 내일 오전 9시 이후에 다시 이용해 주세요.",
       503: "서버에 Claude 키가 설정되어 있지 않아요. 관리자에게 알려 주세요.",
     }[response.status] ?? "질문을 처리하지 못했습니다.";
@@ -475,9 +577,15 @@ async function findProducts(question, reply, askedWith) {
       if (event.result) {
         finished = true;
         showResult(reply, event.result);
+      } else if (event.chat) {
+        if (chat.id === null) {
+          Object.assign(chat, event.chat);
+          chats.unshift(chat);
+          show($("chat").hidden ? "traces" : "products");
+        }
       } else {
         const again = event.attempt > 1;
-        text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.done];
+        text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.kind === "explain" ? "설명할 질문" : event.done];
       }
     }
   }
@@ -496,7 +604,24 @@ function showResult(reply, result) {
     const cards = add(reply, "div", "", "cards");
     for (const card of result.cards) addCard(cards, card);
   }
+  if (result.guide?.length) addGuide(reply, result.guide); // 예전에 저장한 답에는 guide가 없습니다.
   if (result.status === "other") addExamples(reply);
+}
+
+// 제품 종류의 차이나 바르는 순서. 순서가 있는 것에만 번호를 붙입니다.
+function addGuide(parent, items) {
+  const list = add(parent, "div", "", "guide");
+  let number = 0;
+  for (const { name, text, tag, ordered, sources } of items) {
+    const row = add(list, "section");
+    const title = add(row, "div", "", "row");
+    if (ordered) add(title, "span", ++number, "number");
+    add(title, "strong", name);
+    if (tag) add(title, "span", tag, "tag");
+    add(row, "p", text);
+    const links = add(row, "p", "근거: ", "muted");
+    sources.forEach((source, index) => { addLink(links, `자료 ${index + 1}`, source); links.append(" "); });
+  }
 }
 
 // 웹에서 찾은 주소라 http(s)일 때만 링크로 만듭니다.
@@ -555,16 +680,15 @@ $("clear").onclick = () => {
 };
 $("clear-cancel").onclick = () => $("clear-dialog").close();
 $("clear-confirm").onclick = async () => {
-  const started = session;
+  const started = session, chat = current;
   $("clear-confirm").disabled = true;
   try {
-    const { status } = await api("/products/history", null, "DELETE");
+    const { status } = await api(`/chats/${chat.id}`, null, "DELETE");
     if (started !== session) return;
     if (status === 401) return showLogin(EXPIRED);
-    if (status !== 204) throw new Error(status);
+    if (status !== 204 && status !== 404) throw new Error(status);
     $("clear-dialog").close();
-    $("stream").replaceChildren();
-    greet();
+    forget(chat);
   } catch {
     if (started === session) $("clear-error").textContent = "지우지 못했습니다. 잠시 뒤 다시 시도하세요.";
   } finally {
@@ -574,22 +698,19 @@ $("clear-confirm").onclick = async () => {
 
 // --- 화면 바꾸기와 실행 기록 (관리자만) ---
 
-const VIEWS = {
-  products: ["상품 찾기", "피부 고민에 맞는 스킨케어 상품을 찾아 드려요", "product-channel"],
-  traces: ["실행 기록", "상품 찾기의 단계별 시간과 비용", "trace-channel"],
-};
-
 function show(view) {
-  $("chat").hidden = $("clear").hidden = view !== "products";
-  $("traces").hidden = view !== "traces";
-  [$("place").textContent, $("place-help").textContent] = VIEWS[view];
-  for (const [name, [, , button]] of Object.entries(VIEWS)) {
-    $(button).setAttribute("aria-current", name === view ? "page" : "false");
-  }
+  const traces = view === "traces";
+  $("chat").hidden = traces;
+  $("traces").hidden = !traces;
+  $("clear").hidden = traces || current.id === null;
+  $("place").textContent = traces ? "실행 기록" : current.title;
+  $("place-help").textContent = traces ? "상품 찾기의 단계별 시간과 비용" : "스킨케어 상품 찾기";
+  $("trace-channel").setAttribute("aria-current", traces ? "page" : "false");
+  drawChats();
 }
 
 const STATUS_NAMES = {
-  ok: "추천함", no_match: "맞는 상품 없음", medical: "진료 안내", other: "범위 밖",
+  ok: "추천함", explain: "설명함", no_match: "맞는 상품 없음", medical: "진료 안내", other: "범위 밖",
   unavailable: "Claude 오류", empty: "상품 없음", stopped: "중단됨",
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}초`;
@@ -668,10 +789,9 @@ $("sidebar").onkeydown = (event) => {
   if (event.key === "Escape") setMenu(false);
 };
 matchMedia("(max-width:700px)").onchange = () => setMenu(false);
-$("product-channel").onclick = () => {
+$("new-chat").onclick = () => {
   setMenu(false);
-  show("products");
-  $("ask-form").elements.question.focus();
+  newChat();
 };
 $("switch").onclick = () => {
   setSignup(!signingUp);
@@ -697,7 +817,6 @@ async function restoreLogin() {
   }
   await showApp();
 }
-show("products");
 restoreLogin();
 </script>
 </body>
