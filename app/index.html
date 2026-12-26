@@ -129,12 +129,12 @@
 
   /* 실행 기록 (관리자) */
   #traces { flex:1; overflow:auto; padding:16px 22px }
-  #trace-list details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
-  #trace-list summary { width:auto; color:inherit; font-weight:400 }
-  #trace-list table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px }
-  #trace-list th,#trace-list td { text-align:left; vertical-align:top; padding:5px 10px 5px 0; border-top:1px solid var(--line) }
-  #trace-list td:not(:last-child),#trace-list th { white-space:nowrap }
-  #trace-list details { overflow-x:auto }
+  #traces details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
+  #traces summary { width:auto; color:inherit; font-weight:400 }
+  #traces table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px }
+  #traces th,#traces td { text-align:left; vertical-align:top; padding:5px 10px 5px 0; border-top:1px solid var(--line) }
+  #traces td:not(:last-child),#traces th { white-space:nowrap }
+  #traces details { overflow-x:auto }
   #trace-list pre { margin:0; min-width:220px; white-space:pre-wrap; font-size:12px; color:var(--muted); max-height:180px; overflow:auto }
   #key-settings { margin:6px 12px; padding:8px; color:#d1cee9; text-align:left }
   #key-dialog { max-width:min(425px,94%) }
@@ -212,6 +212,7 @@
     </section>
     <section id="traces" aria-labelledby="place" hidden>
       <p class="muted">상품 찾기가 단계마다 쓴 시간과 비용입니다. 누가 물었는지는 저장된 기록에서 보여주지 않습니다.</p>
+      <div id="eval-list"></div>
       <p id="trace-status" role="status"></p>
       <div id="trace-list"></div>
     </section>
@@ -380,7 +381,7 @@ function showLogin(message = "") {
   show("docs");
   $("room-channel").hidden = $("trace-channel").hidden = true;
   setMenu(false);
-  for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial", "room-list", "room-status", "product-stream", "trace-list", "trace-status"]) {
+  for (const id of ["stream", "doc-result", "doc-id", "doc-list", "who", "level", "initial", "room-list", "room-status", "product-stream", "trace-list", "trace-status", "eval-list"]) {
     $(id).replaceChildren();
   }
   for (const form of document.forms) {
@@ -892,15 +893,30 @@ async function loadTraces() {
   const started = session;
   $("trace-status").textContent = "불러오는 중…";
   try {
-    const { status, data } = await api("/admin/runs");
+    const [{ status, data }, evaluation] = await Promise.all([api("/admin/runs"), api("/admin/evaluation")]);
     if (started !== session) return;
     if (status === 401) return showLogin(EXPIRED);
     if (status !== 200) return show("docs");
     $("trace-status").textContent = data.length ? `최근 ${data.length}번` : "아직 기록이 없습니다.";
     $("trace-list").replaceChildren();
     for (const run of data) addRun(run);
+    $("eval-list").replaceChildren();
+    if (evaluation.status === 200) for (const table of evaluation.data) addScores(table);
   } catch {
     if (started === session) $("trace-status").textContent = OFFLINE;
+  }
+}
+
+function addScores({ title, versions, rows }) {
+  if (!versions.length) return;
+  const box = add($("eval-list"), "details");
+  add(box, "summary", `평가 점수: ${title}`);
+  const table = add(box, "table");
+  const head = add(table, "tr");
+  for (const name of ["지표", ...versions]) add(head, "th", name);
+  for (const cells of rows) {
+    const row = add(table, "tr");
+    for (const cell of cells) add(row, "td", cell);
   }
 }
 

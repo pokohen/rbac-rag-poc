@@ -8,13 +8,14 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app import finder, llm, main, products, traces
+from app import evaluate, finder, llm, main, products, traces
 from app.auth import create_token
 from app.db import connect
+from app.eval_questions import Question
 from app.finder import Finder, Options, Result
 from app.ingredients import Concern
 from app.main import app
-from app.matching import Conditions, broken_condition, rank
+from app.matching import Conditions, broken_condition, helpful_ingredients, rank
 from app.products import Fact, Product, load_products, needs_price_check, save_product
 from app.users import add_admin, check_password, create_user
 
@@ -64,10 +65,12 @@ class FakeClaude:
         answer = self.answers[rules]
         if isinstance(answer, list):
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if callable(answer):
+            answer = answer(content)
         if isinstance(answer, Exception):
             raise answer
         if answer is None:
-            answer = pick_all(content) if rules == finder.RECOMMEND_RULES else approve_all(content)
+            answer = pick_all(content) if rules == finder.RECOMMEND_RULES else {"claims": []}
         blocks = [SimpleNamespace(type="text", text=json.dumps(answer))]
         if rules is None:
             url = "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo="
@@ -94,13 +97,10 @@ def pick_all(content):
     ]}
 
 
-def approve_all(content):
-    return {"results": [{"goods_no": c["goods_no"], "claims": []} for c in section("checks", content)]}
-
-
-def reject(number, quote):
+def reject(quote):
+    """추천 이유에 '달팽이'가 있으면 이 구절이 틀렸다고 답합니다."""
     claims = [{"quote": quote, "evidence": "상품 정보에 없음", "verdict": "근거 없음"}]
-    return {"results": [{"goods_no": f"A{number:012}", "claims": claims}]}
+    return lambda content: {"claims": claims if "달팽이" in section("reason", content) else []}
 
 
 def find(claude, options=Options()):
@@ -201,32 +201,31 @@ def test_wrong_reason_is_rewritten_and_good_one_is_kept():
             {"picks": [pick(1, "맞는 이유"), pick(2, "달팽이가 들어 있어요.")]},
             {"picks": [pick(1, "괜히 바꾼 이유"), pick(2, "고친 이유")]},
         ],
-        verify=[
-            {"results": reject(2, "달팽이")["results"] + [{"goods_no": "A000000000001", "claims": []}]},
-            {"results": [{"goods_no": "A000000000002", "claims": []}]},
-        ],
+        verify=reject("달팽이"),
     )
     result, work = find(claude)
     assert [card["reason"] for card in result.cards] == ["맞는 이유", "고친 이유"]
     assert [s.name for s in work.steps[5:]] == ["추천", "정보 보충", "검증"]
-    assert "달팽이" in claude.calls[3]["messages"][0]["content"]  # 무엇이 틀렸는지 알려줍니다
+    second = [c for c in claude.calls if c.get("system") == finder.RECOMMEND_RULES][1]
+    assert "달팽이" in second["messages"][0]["content"]  # 무엇이 틀렸는지 알려줍니다
+    assert claude.count(finder.VERIFY_RULES) == 3  # 통과한 이유는 다시 검사하지 않습니다
 
 
 def test_retries_stop_and_unproven_reason_is_hidden():
-    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가 들어 있어요.")]}, verify=reject(1, "달팽이"))
+    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가 들어 있어요.")]}, verify=reject("달팽이"))
     result, _ = find(claude)
     assert claude.count(finder.RECOMMEND_RULES) == 1 + finder.MAX_RETRIES
     assert numbers(result) == [1] and result.cards[0]["reason"] == ""
 
 
 def test_verifier_quote_must_be_in_the_reason():
-    claude = FakeClaude(recommend={"picks": [pick(1)]}, verify=reject(1, "이유에 없는 구절"))
+    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이 이야기")]}, verify=reject("이유에 없는 구절"))
     result, _ = find(claude)
     assert result.cards[0]["reason"] and claude.count(finder.RECOMMEND_RULES) == 1
 
 
 def test_quote_matches_despite_spacing_and_punctuation():
-    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가, 들어 있어요.")]}, verify=reject(1, "달팽이가 들어있어요"))
+    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가, 들어 있어요.")]}, verify=reject("달팽이가 들어있어요"))
     assert find(claude)[0].cards[0]["reason"] == ""
 
 
@@ -267,6 +266,49 @@ def test_products_cannot_close_the_data_tag():
     claude = FakeClaude()
     find(claude)
     assert claude.calls[1]["messages"][0]["content"].count("</products>") == 1
+
+
+@pytest.mark.parametrize("reason, problem", [
+    ("레티놀이 들어 있어요.", "레티놀"),
+    ("세라마이드가 7% 들어 있어요.", "7%"),
+    ("세라마이드가 10% 들어 있어요. 향료는 성분표에서 확인하세요.", ""),
+])
+def test_missing_ingredient_and_number_are_caught_by_code(reason, problem):
+    product = item(9, features="세라마이드 10% 크림")
+    found = finder.false_by_code(finder.Pick(product, reason, []))
+    assert (problem in found) if problem else found == ""
+
+
+def test_rinse_off_ingredient_is_not_called_helpful_in_a_cream():
+    names = lambda category: [  # noqa: E731
+        i.name for i in helpful_ingredients(item(9, category=category, ingredients="살리실산"))
+    ]
+    assert names("클렌징") == ["살리실산(BHA)"] and names("크림") == []
+
+
+# --- 평가 ---
+
+
+def test_eval_score_uses_the_written_answer_not_what_claude_understood():
+    question = Question("2만 원 이하 크림", Conditions(category="크림", price_max=20000))
+    good, bad = item(1), item(3, price="50000")
+    products_by_number = {p.goods_no: p for p in (good, bad)}
+    result = {
+        "status": "ok", "understood": ASK, "retries": 0, "seconds": 1.0, "cost": 0.01,
+        "cards": [{"goods_no": good.goods_no, "reason": "이유"}, {"goods_no": bad.goods_no, "reason": ""}],
+        "judged": [{"goods_no": good.goods_no, "unsupported": []}, {"goods_no": bad.goods_no, "unsupported": []}],
+    }
+    fit = {(question.text, good.goods_no): 2, (question.text, bad.goods_no): 0}
+    scores = evaluate.score({question.text: result}, [question], products_by_number, fit)
+    assert scores["상품이 조건을 지킴"] == scores["고민에 잘 맞는 상품"] == scores["이유를 숨긴 카드"] == 0.5
+    assert scores["이유에 근거가 있음"] == 1  # 숨긴 이유는 '근거 있음'으로 세지 않습니다
+
+
+def test_scores_are_for_admins_only():
+    client, headers = TestClient(app), signed_in("shopper8")
+    assert client.get("/admin/evaluation", headers=headers).status_code == 404
+    add_admin("shopper8")
+    assert client.get("/admin/evaluation", headers=headers).status_code == 200
 
 
 # --- 가격 다시 확인 ---

@@ -12,7 +12,7 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import harness, llm, models, sessions, traces
+from app import evaluate, harness, llm, models, sessions, traces
 from app.auth import create_token, current_user, unauthorized
 from app.documents import CHUNKS, TITLES, Chunk
 from app.finder import Finder, Result
@@ -310,3 +310,9 @@ def admin_set_level(username: str, body: LevelRequest, _: User = Depends(current
 def admin_list_runs(_: User = Depends(current_admin)):
     """상품 찾기의 실행 기록. 누가 물었는지는 넣지 않습니다."""
     return traces.recent_runs(RUNS_SHOWN)
+
+
+@app.get("/admin/evaluation", include_in_schema=False)
+def admin_evaluation(_: User = Depends(current_admin)):
+    """버전마다의 평가 점수표. 평가는 터미널에서 실행합니다(python -m app.evaluate)."""
+    return evaluate.score_tables()

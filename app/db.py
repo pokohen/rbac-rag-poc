@@ -63,6 +63,16 @@ CREATE TABLE IF NOT EXISTS steps (
     result        TEXT NOT NULL,  -- 단계의 결과 요약(JSON)
     error         TEXT NOT NULL
 );
+-- 평가: 버전(label)마다 질문별 결과와 채점
+CREATE TABLE IF NOT EXISTS eval_results (
+    id         INTEGER PRIMARY KEY,
+    label      TEXT NOT NULL,
+    question   TEXT NOT NULL,
+    result     TEXT NOT NULL,             -- 답과 단계별 기록(JSON)
+    judged     TEXT NOT NULL DEFAULT '[]', -- 추천마다 채점한 것(JSON)
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (label, question)
+);
 """
 
 # SQL에 값을 넣을 때는 항상 ?를 씁니다. 문자열을 직접 이어 붙이면 SQL 인젝션에 뚫립니다.

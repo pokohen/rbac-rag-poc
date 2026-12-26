@@ -226,6 +226,7 @@ flowchart TD
 - **확인하지 못한 것은 보여주지 않습니다.** 끝까지 검증을 통과하지 못한 추천 이유는 빼고, 모르는 정보는 "확인 안 됨"이라고 씁니다.
 - **실행 기록(트레이싱):** 단계마다 시간, 토큰, 비용, 결과를 저장합니다([app/traces.py](app/traces.py)). 관리자는 **실행 기록**에서 볼 수 있고, 누가 물었는지는 나오지 않습니다. 사용자가 대화를 지우면 함께 지워집니다.
 - 상품 번호나 이유를 Claude가 지어내도 화면에 나오지 않도록, 후보에 없는 상품은 코드가 버립니다.
+- **평가:** 질문 30개로 버전을 비교했습니다. 고친 뒤 근거 없는 추천 이유가 71개 중 4개에서 73개 중 1개로 줄었지만, 상품 적합도는 80%와 79%로 그대로입니다. 방법과 한계는 [평가 보고서](docs/evaluation.md)에 있습니다.
 
 여기서는 Claude Haiku 5.5를 씁니다. 질문과 앞 질문 3개, 후보 상품 정보가 Anthropic API로 전송됩니다. 화장품 정보일 뿐 의학적 조언이 아닙니다.
 
@@ -251,6 +252,8 @@ flowchart TD
 | [app/matching.py](app/matching.py) | 조건에 맞는 상품 거르기, 성분 문서로 순위 매기기 |
 | [app/finder.py](app/finder.py) | 상품 찾기의 LangGraph 흐름과 네 에이전트 |
 | [app/traces.py](app/traces.py) | 상품 찾기의 단계별 시간, 토큰, 비용 기록 |
+| [app/evaluate.py](app/evaluate.py) | 상품 찾기 평가: 실행, 채점, 점수표 (터미널 전용) |
+| [app/eval_questions.py](app/eval_questions.py) | 평가용 질문 30개와 정답 조건 |
 | [app/search.py](app/search.py) | 권한 필터, BM25, 벡터 검색, RRF, 리랭크 |
 | [app/models.py](app/models.py) | 내 컴퓨터에서 도는 검색 모델 2개 |
 | [app/llm.py](app/llm.py) | Claude 호출: 답변 쓰기, 질문 다시 쓰기 |

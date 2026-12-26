@@ -44,6 +44,7 @@ class Ingredient:
     avoid_in_pregnancy: bool = False
     # 이 함량이면 식약처가 기능성화장품 심사 자료 일부를 면제합니다(고시 별표 4). 상품의 실제 함량이 아닙니다.
     notified_amount: str = ""
+    rinse_off_only: bool = False  # 근거가 씻어내는 제품에만 있음. 크림이나 패드에서는 도움이 된다고 하지 않습니다.
 
 
 CHECKED_AT = "2026-12-26"
@@ -270,7 +271,7 @@ INGREDIENTS = [
         E.STRONG,
         (MFDS, "https://www.mfds.go.kr/brd/m_768/view.do?seq=3659",
          "https://www.fda.gov/cosmetics/cosmetic-ingredients/beta-hydroxy-acids"),
-        caution_for=(C.SENSITIVE, C.DRY), notified_amount="0.5% (씻어내는 제품)",
+        caution_for=(C.SENSITIVE, C.DRY), notified_amount="0.5% (씻어내는 제품)", rinse_off_only=True,
     ),
     Ingredient(
         "pha", "PHA(글루코노락톤)",

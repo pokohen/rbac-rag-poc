@@ -2,7 +2,7 @@
 
 1. 꼭 지켜야 하는 조건(종류, 가격, 빼 달라는 성분, 임신)으로 거른다.
 2. 남은 상품에 점수를 매긴다. 기준은 질문에 따라 다르다.
-   - 피부 타입, 고민, 원하는 성분을 말했으면: 성분 문서와 맞는 정도가 가장 중요하고, 판매 설명도 본다.
+   - 피부 타입, 고민, 원하는 성분을 말했으면: 성분 문서와 맞는 정도와, 그 고민을 위해 나온 상품인지를 함께 본다.
    - 원하는 특징(톤업, 산뜻한)만 말했으면: 판매 설명과 맞는 정도.
    - "크림 추천해줘"처럼 아무 말이 없으면: 평점.
 성분 문서는 여기서 순위를 다시 매길 때(리랭크) 한 번, 추천 이유를 쓸 때 또 한 번 쓰입니다.
@@ -17,7 +17,7 @@ from app.products import Product
 from app.search import chunk_vector
 
 CATEGORIES = ("크림", "세럼", "토너패드", "클렌징", "선크림")
-EVIDENCE_WEIGHT = {Evidence.STRONG: 1.0, Evidence.SOME: 0.6, Evidence.WEAK: 0.2}
+EVIDENCE_WEIGHT = {Evidence.STRONG: 1.0, Evidence.SOME: 0.6}
 # 상품 설명에 이 말이 있으면 그 고민을 다루는 상품으로 봅니다.
 CONCERN_WORDS = {
     Concern.DRY: ("건성", "건조", "보습", "수분"),
@@ -25,7 +25,7 @@ CONCERN_WORDS = {
     Concern.SENSITIVE: ("민감", "진정", "저자극"),
     Concern.SPOT: ("잡티", "기미", "미백", "브라이트닝", "톤"),
     Concern.WRINKLE: ("주름", "탄력"),
-    Concern.OIL: ("지성", "피지", "모공", "유분"),
+    Concern.OIL: ("지성", "피지", "모공", "유분", "번들", "보송", "산뜻", "매트"),
     Concern.ACNE: ("여드름", "트러블"),
     Concern.TEXTURE: ("각질", "피부결", "모공"),
     Concern.SUN: ("자외선", "SPF"),
@@ -36,7 +36,9 @@ SKIN_WORDS = {
     Concern.OIL: ("지성",),
     Concern.ACNE: ("여드름", "트러블"),
 }
-INGREDIENT_WEIGHT = 3  # 성분이 맞는 정도(0~1)를 판매 설명이 맞는 정도(0~1)보다 세 배 중요하게 봅니다.
+# 성분만 크게 보면(3:1), 흔한 성분 하나 때문에 정작 그 고민을 위해 나온 상품이 밀렸습니다. (docs/evaluation.md)
+INGREDIENT_WEIGHT = 2  # 성분이 맞는 정도(0~1)
+DESCRIPTION_WEIGHT = 2  # 상품이 내세우는 피부 타입과 특징이 맞는 정도(0~1)
 USUAL_RATING = 4.7  # 거의 모든 상품이 4.7~4.9입니다.
 USUAL_REVIEWS = 50  # 리뷰가 이보다 적으면 평점을 덜 믿습니다. 리뷰 수를 모르면 이만큼이라고 봅니다.
 
@@ -66,6 +68,15 @@ def value(product: Product, name: str) -> str:
 
 def known_ingredients(product: Product) -> list[Ingredient]:
     return find_ingredients(value(product, "ingredients"))
+
+
+def helpful_ingredients(product: Product) -> list[Ingredient]:
+    """이 상품에서 '도움을 줄 수 있다'고 말해도 되는 성분. 근거가 부족하거나 제품 종류가 다르면 뺍니다."""
+    return [
+        i for i in known_ingredients(product)
+        if i.helps and i.evidence != Evidence.WEAK
+        and (product.category == "클렌징" or not i.rinse_off_only)
+    ]
 
 
 def contains(product: Product, ingredient: str) -> bool:
@@ -111,7 +122,7 @@ def rank(
     else:
         vector = models.embed(question)
         scores = [
-            similarity(vector, p) + description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
+            similarity(vector, p) + DESCRIPTION_WEIGHT * description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
             for p in fits
         ]
     if wanted.basis == "성분" and use_ingredients:
@@ -171,7 +182,7 @@ def ingredient_fit(product: Product, wanted: Conditions) -> float:
     """성분 문서로 매기는 점수. 근거가 충분한 성분일수록 높고, 조심할 성분이 있으면 깎습니다."""
     ingredients = known_ingredients(product)
     points = [
-        max((EVIDENCE_WEIGHT[i.evidence] for i in ingredients if concern in i.helps), default=0.0)
+        max((EVIDENCE_WEIGHT[i.evidence] for i in helpful_ingredients(product) if concern in i.helps), default=0.0)
         for concern in wanted.concerns
     ]
     careful = any(concern in i.caution_for for i in ingredients for concern in wanted.concerns)
