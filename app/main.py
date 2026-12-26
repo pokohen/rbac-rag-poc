@@ -174,7 +174,8 @@ def find_products(chat: dict, question: str) -> Iterator[str]:
                         save_message(chat["id"], question, vars(event))
                     yield json.dumps({"result": vars(event)}, ensure_ascii=False) + "\n"
                 else:
-                    yield json.dumps({"done": event.name, "attempt": event.attempt}, ensure_ascii=False) + "\n"
+                    line = {"done": event.name, "attempt": event.attempt, "kind": event.result.get("kind")}
+                    yield json.dumps(line, ensure_ascii=False) + "\n"
     finally:  # 중간에 창을 닫거나 오류가 나도 거기까지의 기록과 쓴 돈은 남깁니다.
         if finder:
             llm.add_spending(finder.researcher.spent)

@@ -39,6 +39,7 @@ http://127.0.0.1:8000 을 열고 회원가입한 뒤 질문하세요. 테스트�
 flowchart TD
     Q[질문] --> U[조건 분석<br>Claude]
     U -- 진료가 필요하거나 범위 밖 --> E[안내하고 끝]
+    U -- 종류나 순서를 물음 --> X[설명<br>Claude: 기초화장품 문서만 보고 쓰고 검사] --> G[설명]
     U --> S[검색<br>코드: 조건으로 거르고 성분 문서로 순위 매기기]
     S -- 맞는 상품 없음 --> E
     S --> R[추천<br>Claude: 상품 + 성분 문서로 이유 쓰기]
@@ -52,6 +53,7 @@ flowchart TD
 - **다음 단계는 코드가 정합니다.** 다시 하기는 2번, 질문 하나에 0.25달러까지입니다. 60초가 지나면 더 다시 하지 않습니다([app/finder.py](app/finder.py)).
 - **순위 기준은 질문에 따라 다릅니다.** "크림 추천해줘"처럼 고민이 없으면 평점 순서이고, "복합성 피부"처럼 피부 타입이나 고민을 말하면 성분이 기준입니다. 평점은 리뷰 수를 함께 봅니다. 그러지 않으면 리뷰 1개짜리 5.0이 리뷰 4만 개짜리 4.9를 이깁니다.
 - **성분 문서는 두 번 쓰입니다.** 순위를 매길 때는 코드가 점수로 쓰고([app/matching.py](app/matching.py)), 이유를 쓸 때는 Claude가 근거로 읽습니다.
+- **종류와 순서도 설명합니다.** "세럼이랑 로션은 뭐가 달라?", "저녁에 바르는 순서 알려줘"처럼 물으면 출처가 있는 [문서 21개](app/guide.py)로 답합니다. 순서는 Claude가 아니라 문서의 번호를 따르고, 근거와 다른 설명은 문서의 글로 바꿉니다.
 - **확인하지 못한 것은 보여주지 않습니다.** 끝까지 검증을 통과하지 못한 추천 이유는 빼고, 모르는 정보는 "확인 안 됨"이라고 씁니다.
 - **실행 기록(트레이싱):** 단계마다 시간, 토큰, 비용, 결과를 저장합니다([app/traces.py](app/traces.py)). 관리자는 **실행 기록**에서 볼 수 있고, 누가 물었는지는 나오지 않습니다. 사용자가 대화를 지우면 함께 지워집니다.
 - 상품 번호나 이유를 Claude가 지어내도 화면에 나오지 않도록, 후보에 없는 상품은 코드가 버립니다.
@@ -139,10 +141,11 @@ JWT는 서버가 **서명한 출입증**입니다.
 | [app/auth.py](app/auth.py) | JWT 발급과 검증 |
 | [app/sessions.py](app/sessions.py) | refresh 토큰으로 로그인 유지 |
 | [app/ingredients.py](app/ingredients.py) | 화장품 성분 문서 34개와 출처 |
+| [app/guide.py](app/guide.py) | 기초화장품의 종류와 바르는 순서 문서 21개와 출처 |
 | [app/products.py](app/products.py) | 상품 정보와 출처 저장 (products.db, 저장소에는 올리지 않음) |
 | [app/collect.py](app/collect.py) | 웹 검색으로 상품 수집 (터미널 전용, 요금 한도 있음) |
 | [app/matching.py](app/matching.py) | 조건에 맞는 상품 거르기, 성분 문서로 순위 매기기 |
-| [app/finder.py](app/finder.py) | 상품 찾기의 LangGraph 흐름과 네 에이전트 |
+| [app/finder.py](app/finder.py) | 상품 찾기의 LangGraph 흐름과 다섯 에이전트 |
 | [app/traces.py](app/traces.py) | 상품 찾기의 단계별 시간, 토큰, 비용 기록 |
 | [app/evaluate.py](app/evaluate.py) | 상품 찾기 평가: 실행, 채점, 점수표 (터미널 전용) |
 | [app/eval_questions.py](app/eval_questions.py) | 평가용 질문 30개와 정답 조건 |
@@ -157,6 +160,7 @@ JWT는 서버가 **서명한 출입증**입니다.
 | [tests/test_ingredients.py](tests/test_ingredients.py) | 성분 문서의 출처와 이름 찾기 확인 |
 | [tests/test_collect.py](tests/test_collect.py) | 지어낸 상품과 출처 거르기, 요금 한도 확인 |
 | [tests/test_finder.py](tests/test_finder.py) | 상품 조건, 다시 하기, 검증, 실행 기록, 하루 한도 확인 |
+| [tests/test_guide.py](tests/test_guide.py) | 종류와 순서 설명이 문서를 벗어나지 않는지 확인 |
 | [tests/test_models.py](tests/test_models.py) | 진짜 검색 모델 확인 (따로 실행) |
 
 이메일 확인, 비밀번호 재설정, 접근 기록은 단순하게 보이려고 뺐습니다. 실제 서비스라면 필요합니다.

@@ -122,6 +122,14 @@
   .caution { color:#ffd08a; font-size:13px }
   .tag { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:12px; color:#ced0de }
 
+  /* 종류와 순서 설명 */
+  .guide { display:grid; gap:8px; margin-top:10px; max-width:720px }
+  .guide section { background:#1a1b23; border:1px solid var(--line); border-radius:10px; padding:10px 14px }
+  .guide .row { color:inherit }
+  .guide .number { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--accent); color:white; font-size:12px; font-weight:700 }
+  .guide p { margin-top:4px }
+  .guide a { color:var(--purple) }
+
   /* 실행 기록 (관리자) */
   #traces { flex:1; overflow:auto; padding:16px 22px }
   #traces details { max-width:900px; background:#1a1b23; border-radius:8px; padding:9px 14px }
@@ -214,7 +222,7 @@
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-const EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "향료 없는 건성용 크림 있어?", "지성 피부용 3만 원 이하 선크림"];
+const EXAMPLES = ["민감성 피부인데 2만 원대 수분크림 추천해줘", "잡티에 좋은 세럼 찾아줘", "세럼이랑 로션은 뭐가 달라?", "저녁에 바르는 순서 알려줘"];
 const NOTE = "올리브영 공식 서비스가 아니라 공부용으로 만든 예제예요. 질문과 처리 과정은 서비스 개선을 위해 저장되고, 관리자가 아이디 없이 볼 수 있어요. '대화 지우기'를 누르면 함께 지워져요.";
 const TOO_MANY = "시도가 너무 많습니다. 1분 뒤에 다시 해 주세요.";
 const EXPIRED = "로그인이 만료되었습니다. 다시 로그인하세요.";
@@ -479,7 +487,7 @@ function addMessage(chat, text, mine = false, date = new Date()) {
 }
 
 function greet(chat) {
-  const hello = addMessage(chat, "피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요.");
+  const hello = addMessage(chat, "피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요. 제품 종류의 차이나 바르는 순서도 물어보세요.");
   add(hello, "p", NOTE, "muted");
   addExamples(hello);
 }
@@ -522,9 +530,11 @@ onSubmit("ask-form", async (form) => {
 const PROGRESS = {
   "시작": "어떤 상품을 찾으시는지 읽고 있어요…",
   "조건 분석": "조건에 맞는 상품을 찾고 있어요…",
+  "설명할 질문": "자료를 보며 설명을 쓰고 있어요…",
   "검색": "성분 문서를 보며 추천 이유를 쓰고 있어요…",
   "추천": "가격을 확인하고 있어요…",
   "정보 보충": "추천이 조건과 근거에 맞는지 검사하고 있어요…",
+  "설명": "마무리하고 있어요…",
   "검증": "마무리하고 있어요…",
 };
 
@@ -569,7 +579,7 @@ async function findProducts(chat, question, reply, askedWith) {
         }
       } else {
         const again = event.attempt > 1;
-        text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.done];
+        text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.kind === "explain" ? "설명할 질문" : event.done];
       }
     }
   }
@@ -588,7 +598,24 @@ function showResult(reply, result) {
     const cards = add(reply, "div", "", "cards");
     for (const card of result.cards) addCard(cards, card);
   }
+  if (result.guide?.length) addGuide(reply, result.guide); // 예전에 저장한 답에는 guide가 없습니다.
   if (result.status === "other") addExamples(reply);
+}
+
+// 제품 종류의 차이나 바르는 순서. 순서가 있는 것에만 번호를 붙입니다.
+function addGuide(parent, items) {
+  const list = add(parent, "div", "", "guide");
+  let number = 0;
+  for (const { name, text, tag, ordered, sources } of items) {
+    const row = add(list, "section");
+    const title = add(row, "div", "", "row");
+    if (ordered) add(title, "span", ++number, "number");
+    add(title, "strong", name);
+    if (tag) add(title, "span", tag, "tag");
+    add(row, "p", text);
+    const links = add(row, "p", "근거: ", "muted");
+    sources.forEach((source, index) => { addLink(links, `자료 ${index + 1}`, source); links.append(" "); });
+  }
 }
 
 // 웹에서 찾은 주소라 http(s)일 때만 링크로 만듭니다.
@@ -677,7 +704,7 @@ function show(view) {
 }
 
 const STATUS_NAMES = {
-  ok: "추천함", no_match: "맞는 상품 없음", medical: "진료 안내", other: "범위 밖",
+  ok: "추천함", explain: "설명함", no_match: "맞는 상품 없음", medical: "진료 안내", other: "범위 밖",
   unavailable: "Claude 오류", empty: "상품 없음", stopped: "중단됨",
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}초`;
