@@ -8,6 +8,7 @@
 성분 문서는 여기서 순위를 다시 매길 때(리랭크) 한 번, 추천 이유를 쓸 때 또 한 번 쓰입니다.
 """
 
+import re
 from dataclasses import dataclass
 from itertools import zip_longest
 
@@ -117,20 +118,20 @@ def broken_condition(product: Product, wanted: Conditions) -> str | None:
 
 
 def rank(
-    question: str, products: list[Product], wanted: Conditions, use_ingredients: bool = True
+    question: str, products: list[Product], wanted: Conditions, use_ingredients: bool = True, prefer_men: bool = True
 ) -> list[tuple[float, Product]]:
     """(점수, 상품)을 점수 높은 순서로 돌려줍니다."""
     fits = [p for p in products if broken_condition(p, wanted) is None]
     if not fits:
         return []
     if wanted.basis == "평점":
-        scores = [trusted_rating(p) + MEN_RATING * p.for_men for p in fits]
+        scores = [trusted_rating(p) + MEN_RATING * (prefer_men and p.for_men) for p in fits]
     else:
         scores = [
             models.similarity(question, product_text(p))
             + DESCRIPTION_WEIGHT * description_fit(p, wanted)
             + (trusted_rating(p) or USUAL_RATING) / 10
-            + MEN_WEIGHT * p.for_men
+            + MEN_WEIGHT * (prefer_men and p.for_men)
             for p in fits
         ]
     if wanted.basis == "성분" and use_ingredients:
@@ -163,6 +164,11 @@ def product_text(product: Product) -> str:
     return " ".join([product.category, product.name, *(value(product, n) for n in names)])
 
 
+def same_spelling(text: str) -> str:
+    """상품마다 다른 '애프터쉐이브', '에프터 쉐이브'를 하나로 맞춥니다."""
+    return re.sub(r"[애에]프터\s*[셰쉐세]이[브빙]", "애프터셰이브", text)
+
+
 def description_fit(product: Product, wanted: Conditions) -> float:
     """판매 설명이 고민이나 원하는 특징과 맞는 정도(0~1)."""
     skin, text = value(product, "skin_type"), product_text(product)
@@ -174,7 +180,7 @@ def description_fit(product: Product, wanted: Conditions) -> float:
             open_to_all = not skin or "모든" in skin
             point = (point + (1 if named else 0.5 if open_to_all else 0)) / 2
         points.append(point)
-    points += [float(trait in text) for trait in wanted.traits]
+    points += [float(same_spelling(trait) in same_spelling(text)) for trait in wanted.traits]
     return average_of(points)
 
 

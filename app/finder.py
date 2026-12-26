@@ -80,7 +80,9 @@ price_min은 null입니다. '더 비싼', '더 좋은'처럼 가격을 올려도
 - price_min, price_max: 원 단위. '2만 원대'는 20000과 29999, '2만 원 이하'는 null과 20000입니다.
 - wanted, excluded: 들어 있기를 바라는 성분, 빼 달라는 성분의 이름. 레티놀, 판테놀, 향료처럼 물질의 이름만 넣으세요.
   '수분', '진정', '저자극'은 성분이 아닙니다.
-- traits: 성분도 고민도 아닌 원하는 특징. 톤업, 산뜻한, 무기자차, 비건처럼 짧게. '좋은', '인기 있는', '추천'은 특징이 아닙니다.
+- traits: 성분도 고민도 아닌 원하는 특징. 톤업, 산뜻한, 무기자차, 비건처럼 짧게.
+  손님이 '애프터셰이브'라는 말을 직접 했을 때만 category는 스킨, traits에는 '애프터셰이브'를 넣으세요.
+  '면도하고 나면 따가워'처럼 면도 이야기만 했으면 둘 다 넣지 말고 고민만 적으세요. '좋은', '인기 있는', '추천'은 특징이 아닙니다.
 - 종류나 고민 없이 "추천해줘"라고만 해도 recommend입니다.
 - pregnant: 임신 중이거나 준비 중, 수유 중이라고 했으면 true."""
 
@@ -156,6 +158,7 @@ class Options:
     use_ingredients: bool = True  # 성분 문서로 다시 순위를 매기고 설명에도 쓴다
     refresh: bool = True  # 오래되거나 없는 가격을 다시 찾는다
     verify: bool = True  # 추천을 검증하고, 틀리면 다시 한다
+    prefer_men: bool = True  # 남성용이라고 적힌 상품에 점수를 더한다
     think: bool = True  # 추천 이유를 쓰기 전에 Claude가 생각할 시간을 준다
     shown: int = SHOWN  # 추천할 상품 수. 추천 담당에게는 후보를 두 배로 보여준다
 
@@ -314,7 +317,7 @@ class Finder:
 
     def search(self, state: State, step: Step) -> State:
         products = [p for p in load_products() if p.goods_no not in state["rejected"]]
-        ranked = rank(state["question"], products, state["conditions"], self.options.use_ingredients)
+        ranked = rank(state["question"], products, state["conditions"], self.options.use_ingredients, self.options.prefer_men)
         if state["conditions"].routine:
             ranked = one_of_each(ranked)
         # 평점이 기준이면 Claude가 고를 것이 없습니다. 평점이 높은 것부터 그대로 보여줍니다.

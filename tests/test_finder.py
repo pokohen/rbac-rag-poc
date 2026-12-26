@@ -149,6 +149,14 @@ def test_men_products_come_first_but_do_not_beat_a_much_better_match():
     assert rank("건조", [poor, same], dry)[0][1] is same
 
 
+def test_aftershave_beats_better_rated_toners_in_any_spelling():
+    """평점을 모르는 애프터셰이브가 평점 높은 남성 토너에 밀렸습니다. (docs/evaluation.md)"""
+    toner = named(5, "옴므 토너", category="스킨", rating="5", features="남성용 보습 토너")
+    shaves = [named(6, "애프터쉐이브 스킨", category="스킨"), named(7, "에프터 쉐이브 우드 스킨", category="스킨")]
+    wanted = Conditions(category="스킨", traits=("애프터셰이브",))
+    assert {p.goods_no for _, p in rank("애프터셰이브 추천해줘", [toner, *shaves], wanted)[:2]} == {p.goods_no for p in shaves}
+
+
 def test_men_only_removes_the_others():
     save_product(named(5, "옴므 크림"))
     result, _ = find(FakeClaude(understand={**ASK, "men_only": True}))
@@ -561,3 +569,16 @@ def test_crash_is_still_traced(monkeypatch):
         ask_api(monkeypatch, headers)
     run = traces.recent_runs(1)[0]
     assert run["status"] == "stopped" and run["steps"][-1]["error"] == "ZeroDivisionError"
+
+
+def test_evaluation_checks_men_conditions_and_skips_old_versions():
+    routine = Question("뭐부터 사?", Conditions(routine=True))
+    found = {**ASK, "category": None, "concerns": [], "price_max": None, "routine": True}
+    assert evaluate.understood_right(routine, found)
+    assert not evaluate.understood_right(routine, {**found, "routine": False})
+    assert not evaluate.understood_right(routine, {**found, "men_only": True})
+    # 예전 버전의 결과에는 men_only와 routine이 없습니다.
+    old = {key: value for key, value in ASK.items() if key not in ("men_only", "routine")}
+    cream = Question("건조한데 2만 원 이하 크림", Conditions(category="크림", concerns=(Concern.DRY,), price_max=20000))
+    assert evaluate.understood_right(cream, old)
+    assert not evaluate.card_is_right(routine, {"goods_no": item(1).goods_no}, {item(1).goods_no: item(1)})  # 크림은 기본 셋이 아님
