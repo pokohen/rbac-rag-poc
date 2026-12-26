@@ -23,7 +23,7 @@ from typing import TypedDict
 import anthropic
 from langgraph.graph import END, START, StateGraph
 
-from app.collect import FIND_PRICE, MODEL, SHOP, BudgetExceeded, Researcher, to_products
+from app.collect import MODEL, BudgetExceeded, Researcher
 from app.guide import GUIDES, Guide
 from app.ingredients import Concern, find_ingredients
 from app.matching import CATEGORIES, Conditions, broken_condition, contains, helpful_ingredients, known_ingredients, rank
@@ -33,6 +33,7 @@ from app.traces import Step
 MAX_RETRIES = 2
 MAX_SECONDS = 60  # 이 시간이 지나면 다시 하지 않고 있는 결과로 마칩니다.
 MAX_COST = 0.25  # 질문 하나에 쓸 수 있는 돈(달러). 보통은 이보다 훨씬 적게 씁니다.
+MAX_ASK_COST = 0.01  # 검색 없이 물을 때 떼어 두는 돈(보통 0.001달러). 크게 잡으면 동시에 묻지 못하고 기다립니다.
 SHOWN = 3  # 추천할 상품 수. 회원 등급에 따라 Options로 바꿉니다.
 
 NO_MATCH = "조건에 맞는 상품을 찾지 못했어요. 가격이나 빼고 싶은 성분 같은 조건을 조금 넓혀 다시 물어봐 주세요."
@@ -258,6 +259,7 @@ class Finder:
     def ask(self, rules: str, context: str, schema: dict, think: bool = True) -> dict:
         """정해 둔 모양의 JSON으로만 답하게 합니다."""
         response = self.researcher.call(
+            MAX_ASK_COST,
             model=MODEL,
             max_tokens=8000,
             system=rules,
@@ -352,16 +354,14 @@ class Finder:
         old = [p.product for p in state["picks"] if needs_price_check(p.product)]
 
         def look_up(product: Product) -> bool:
-            prompt = FIND_PRICE.format(brand=product.brand, name=product.name, goods_no=product.goods_no)
             try:
-                rows, urls = self.researcher.ask(prompt, allowed_domains=[SHOP])
+                found = self.researcher.find_price(product)
             except (anthropic.APIError, BudgetExceeded):
                 return False  # 새 가격을 못 찾아도 추천은 계속합니다. 카드에 확인 날짜가 나옵니다.
             save_price_check(product.goods_no)
-            same = [p for p in to_products(rows, product.category, urls) if p.goods_no == product.goods_no]
-            if same:
-                save_facts(product.goods_no, same[0].facts)
-            return bool(same)
+            if found:
+                save_facts(product.goods_no, found.facts)
+            return bool(found)
 
         if old:
             with ThreadPoolExecutor(self.options.shown) as pool:

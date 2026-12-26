@@ -25,8 +25,14 @@ MODEL = "claude-haiku-5-5"
 # 달러. 입력과 출력은 100만 토큰, 검색은 1번 기준입니다.
 INPUT_PRICE, OUTPUT_PRICE, SEARCH_PRICE = 0.10, 0.50, 0.01
 MAX_CALL_COST = 0.05  # 한 번 부를 때 넉넉히 잡은 금액. 부르기 전에 이만큼 떼어 둡니다.
+MAX_PRICE_COST = 0.02  # 가격 찾기는 검색을 한 번만 하므로 적게 듭니다(보통 0.011달러).
 SHOP = "oliveyoung.co.kr"
 WORKERS = 16
+SEARCH_TOOL = {
+    "type": "web_search_20260318", "name": "web_search",
+    # 코드로 결과를 거르는 기능을 끕니다. 켜 두면 검색이 입력 오류로 실패할 때가 있었습니다.
+    "allowed_callers": ["direct"],
+}
 
 CATEGORIES = {
     "크림": ["민감성 피부 수분크림", "건성 피부 보습 크림", "지성 피부 수분 젤크림", "장벽 세라마이드 크림",
@@ -57,11 +63,11 @@ skin_type은 판매 설명에 적힌 것만 쓰고, 고객 리뷰에서 짐작�
 ingredients는 제품이 내세우는 성분과 효과가 있는 성분부터 쓰세요. 향료, 변성알코올, 자외선 차단 성분이 있으면 꼭 넣으세요.
 정제수, 용제, 점도 조절제 같은 바탕 성분은 빼고, '무첨가'라고 적힌 성분도 넣지 마세요."""
 
-FIND_PRICE = """웹 검색으로 올리브영의 "{brand} {name}"(상품 번호 {goods_no})을 찾으세요.
-검색 결과에 실제로 적힌 값만 쓰고, 없으면 null로 두세요. 추측하지 마세요. 다른 상품의 값을 쓰지 마세요.
+FIND_PRICE = """웹 검색으로 올리브영의 "{brand} {name}"(상품 번호 {goods_no})을 한 번만 검색하세요.
+검색 결과에 실제로 적힌 값만 쓰고, 없으면 null로 두세요. 추측하거나 다른 상품의 값을 쓰지 마세요.
 price는 지금 파는 값(할인가), list_price는 할인 전 정가입니다. 어느 쪽인지 모르면 price에만 쓰세요.
-마지막에 JSON 배열 하나만 출력하세요:
-[{{"goods_no": "주소의 goodsNo 값", "brand": "{brand}", "name": "{name}", "size": "",
+설명 없이 JSON 배열 하나만 출력하세요:
+[{{"goods_no": "주소의 goodsNo 값", "brand": "{brand}", "name": "{name}",
 "price": 숫자, "list_price": 숫자, "rating": 숫자, "review_count": 숫자}}]"""
 
 
@@ -80,6 +86,29 @@ class Researcher:
         self.reserved = 0.0  # 지금 돌고 있는 요청들이 쓸 돈
         self.changed = threading.Condition()  # 위의 숫자들을 지키는 잠금
 
+    def find_price(self, product: Product) -> Product | None:
+        """올리브영 검색 결과에서 이 상품의 가격과 평점을 찾습니다.
+
+        적힌 숫자를 옮기기만 하면 되므로 추론을 끄고 검색도 한 번만 합니다(약 7초 -> 2초).
+        지시만으로는 검색을 건너뛸 때가 있어 tool_choice로 반드시 검색하게 합니다.
+        """
+        response = self.call(
+            MAX_PRICE_COST,
+            model=MODEL,
+            max_tokens=4000,
+            thinking={"type": "disabled"},
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": FIND_PRICE.format(
+                brand=product.brand, name=product.name, goods_no=product.goods_no
+            )}],
+            tools=[{**SEARCH_TOOL, "max_uses": 1, "allowed_domains": [SHOP]}],
+            tool_choice={"type": "tool", "name": SEARCH_TOOL["name"]},
+        )
+        if response.stop_reason != "end_turn":
+            return None
+        found = to_products(parse_json(answer_text(response)), product.category, result_urls(response.content))
+        return next((p for p in found if p.goods_no == product.goods_no), None)
+
     def ask(self, prompt: str, **search_options) -> tuple[object, set[str]]:
         """(답변의 JSON, 검색 결과에 실제로 나온 주소들). JSON이 없으면 None."""
         question = {"role": "user", "content": prompt}
@@ -90,11 +119,7 @@ class Researcher:
                 max_tokens=16000,
                 output_config={"effort": "low"},
                 messages=messages,
-                tools=[{
-                    "type": "web_search_20260318", "name": "web_search", "max_uses": 3,
-                    # 코드로 결과를 거르는 기능을 끕니다. 켜 두면 검색이 입력 오류로 실패할 때가 있었습니다.
-                    "allowed_callers": ["direct"], **search_options,
-                }],
+                tools=[{**SEARCH_TOOL, "max_uses": 3, **search_options}],
             )
             urls |= result_urls(response.content)
             if response.stop_reason != "pause_turn":
@@ -102,23 +127,23 @@ class Researcher:
             messages = [question, {"role": "assistant", "content": response.content}]
         if response.stop_reason != "end_turn":
             return None, urls
-        return parse_json("".join(b.text for b in response.content if b.type == "text")), urls
+        return parse_json(answer_text(response)), urls
 
-    def call(self, **request):
-        """동시에 도는 요청까지 합쳐도 한도 안일 때만 부릅니다. 남이 떼어 둔 돈 때문에 모자라면 끝나기를 기다립니다."""
+    def call(self, max_cost: float = MAX_CALL_COST, **request):
+        """max_cost만큼 떼어 두고 부릅니다. 동시에 도는 요청까지 합쳐도 한도 안일 때만 부릅니다. 남이 떼어 둔 돈 때문에 모자라면 끝나기를 기다립니다."""
         with self.changed:
-            while self.spent + self.reserved + MAX_CALL_COST > self.budget:
+            while self.spent + self.reserved + max_cost > self.budget:
                 if not self.reserved:  # 기다려도 돌아올 돈이 없습니다.
                     raise BudgetExceeded
                 self.changed.wait()
-            self.reserved += MAX_CALL_COST
+            self.reserved += max_cost
         response = None
         try:
             response = self.client.messages.create(**request)
             return response
         finally:
             with self.changed:
-                self.reserved = max(0.0, round(self.reserved - MAX_CALL_COST, 6))  # 소수 오차가 남으면 끝없이 기다립니다.
+                self.reserved = max(0.0, round(self.reserved - max_cost, 6))  # 소수 오차가 남으면 끝없이 기다립니다.
                 if response:
                     self.spent += call_cost(response.usage)
                     self.input_tokens += response.usage.input_tokens
@@ -130,6 +155,10 @@ def call_cost(usage) -> float:
     searches = usage.server_tool_use.web_search_requests if usage.server_tool_use else 0
     tokens = usage.input_tokens * INPUT_PRICE + usage.output_tokens * OUTPUT_PRICE
     return tokens / 1_000_000 + searches * SEARCH_PRICE
+
+
+def answer_text(response) -> str:
+    return "".join(b.text for b in response.content if b.type == "text")
 
 
 def result_urls(content) -> set[str]:
@@ -251,14 +280,9 @@ def find_details(researcher: Researcher, limit: int | None = None) -> None:
             save_facts(product.goods_no, to_facts(*found), detailed=True)
 
     def recheck_price(product: Product) -> None:
-        prompt = FIND_PRICE.format(
-            brand=product.brand, name=product.name, goods_no=product.goods_no
-        )
-        found = attempt(product.name, lambda: researcher.ask(prompt, allowed_domains=[SHOP]))
-        for same in to_products(found[0], product.category, found[1]) if found else []:
-            if same.goods_no == product.goods_no:
-                missing = {k: f for k, f in same.facts.items() if k not in product.facts}
-                save_facts(product.goods_no, missing)
+        found = attempt(product.name, lambda: researcher.find_price(product))
+        if found:
+            save_facts(product.goods_no, {k: f for k, f in found.facts.items() if k not in product.facts})
 
     products = load_products(only_undetailed=True)[:limit]
     with ThreadPoolExecutor(WORKERS) as pool:
