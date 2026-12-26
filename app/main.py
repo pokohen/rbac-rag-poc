@@ -187,7 +187,7 @@ def find_products(user: User, level: levels.Level, chat: dict, question: str) ->
                     status = event.status
                     if status not in ("unavailable", "empty"):
                         save_message(chat["id"], question, vars(event))
-                    yield json.dumps({"result": vars(event)}, ensure_ascii=False) + "\n"
+                    yield json.dumps({"result": levels.for_level(vars(event), level)}, ensure_ascii=False) + "\n"
                 else:
                     line = {"done": event.name, "attempt": event.attempt, "kind": event.result.get("kind")}
                     yield json.dumps(line, ensure_ascii=False) + "\n"
@@ -206,8 +206,10 @@ def get_chats(user: User = Depends(current_user)):
 
 
 @app.get("/chats/{chat_id}")
-def get_chat(chat: dict = Depends(my_chat)):
-    return recent_messages(chat["id"], HISTORY_SHOWN)
+def get_chat(chat: dict = Depends(my_chat), user: User = Depends(current_user)):
+    level = levels.level_of(user.username)
+    messages = recent_messages(chat["id"], HISTORY_SHOWN)
+    return [{**m, "result": levels.for_level(m["result"], level)} for m in messages]
 
 
 @app.delete("/chats/{chat_id}", status_code=204)

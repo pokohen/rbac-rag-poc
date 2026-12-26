@@ -120,6 +120,7 @@
   .card { display:flex; flex-direction:column; gap:7px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:13px 15px }
   .card h3 { margin:0; font-size:15px }
   .card .price { font-size:17px; font-weight:700; color:var(--point) }
+  .card .off { font-size:13px; color:var(--point) }
   .card s { font-size:12px; color:var(--muted) }
   .card .reason { background:var(--soft); border-radius:7px; padding:8px 11px }
   .card dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px }
@@ -383,7 +384,7 @@ async function showApp() {
 // 화면에 보여주기만 합니다. 이 값을 고쳐도 질문 수와 관리자 기능은 서버가 막습니다.
 function showLevel({ level, questions_left }) {
   $("level").textContent = `${level} · ` + (questions_left === null ? "제한 없음" : `오늘 ${questions_left}개 남음`);
-  $("trace-channel").hidden = $("member-channel").hidden = level !== "관리자";
+  $("trace-channel").hidden = $("member-channel").hidden = level !== "운영";
 }
 
 async function refreshLevel() {
@@ -665,7 +666,7 @@ function addLink(parent, text, url, className = "") {
   return link;
 }
 
-function addCard(parent, { brand, name, category, url, reason, facts, ingredients, cautions, for_men }) {
+function addCard(parent, { brand, name, category, url, reason, facts, ingredients, cautions, for_men, price_band }) {
   const won = (value) => `${Number(value).toLocaleString("ko-KR")}원`;
   const day = (fact) => readDate(fact.checked_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
   const card = add(parent, "section", "", "card");
@@ -678,11 +679,17 @@ function addCard(parent, { brand, name, category, url, reason, facts, ingredient
   if (facts.price) {
     add(price, "span", won(facts.price.value), "price");
     if (facts.list_price && Number(facts.list_price.value) > Number(facts.price.value)) {
+      const off = Math.round((1 - facts.price.value / facts.list_price.value) * 100);
       price.append(" ");
       add(price, "s", won(facts.list_price.value));
+      if (off) add(price, "strong", ` ${off}% 할인`, "off");
     }
     if (facts.size) add(price, "span", ` ${facts.size.value}`, "muted");
     add(price, "p", `${day(facts.price)}에 확인한 가격이에요. 지금은 다를 수 있어요.`, "muted");
+  } else if (price_band) { // 일반 회원에게는 서버가 가격대만 보냅니다.
+    add(price, "span", price_band, "price");
+    if (facts.size) add(price, "span", ` ${facts.size.value}`, "muted");
+    add(price, "p", "정확한 가격은 올리브영에서 확인하세요.", "muted");
   } else add(price, "span", "가격 확인 안 됨", "muted");
   const count = facts.review_count ? ` (리뷰 ${Number(facts.review_count.value).toLocaleString("ko-KR")}개)` : "";
   add(card, "p", facts.rating ? `★ ${facts.rating.value}${count}` : "평점 확인 안 됨", facts.rating ? "" : "muted");
@@ -830,7 +837,7 @@ async function loadMembers() {
 }
 
 function addMember({ username, level }) {
-  if (level === "관리자") {
+  if (level === "운영") {
     const row = add($("member-list"), "div", "", "row");
     add(row, "span", username, "grow");
     return add(row, "span", level, "badge");
