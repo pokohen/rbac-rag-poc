@@ -52,6 +52,7 @@
   aside { width:244px; background:var(--side); border-right:1px solid var(--line) }
   header { height:54px; flex:none; padding:0 18px; border-bottom:1px solid var(--line) }
   .brand .avatar { width:31px; height:31px; border-radius:10px }
+  #home { font-weight:inherit; text-align:left }
   nav { flex:1; overflow:auto; padding:14px 10px }
   nav button { width:100%; padding:5px 10px; text-align:left; color:#434a38; font-weight:500 }
   nav button[aria-current="page"] { background:#dcedb0; color:#2c4508; font-weight:650 }
@@ -185,8 +186,7 @@
   <div id="shade"></div>
   <aside id="sidebar">
     <header class="brand">
-      <span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span>
-      <h1 class="grow">스킨케어 상품 찾기</h1>
+      <h1 class="grow"><button class="row" id="home" title="첫 화면으로"><span class="avatar bot"><svg aria-hidden="true"><use href="#robot"/></svg></span>스킨케어 상품 찾기</button></h1>
       <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
     </header>
     <nav aria-label="메뉴">
@@ -879,7 +879,7 @@ $("sidebar").onkeydown = (event) => {
   if (event.key === "Escape") setMenu(false);
 };
 matchMedia("(max-width:700px)").onchange = () => setMenu(false);
-$("new-chat").onclick = () => {
+$("home").onclick = $("new-chat").onclick = () => { // 첫 화면은 인사말과 예시 질문이 있는 새 대화입니다.
   setMenu(false);
   newChat();
 };
