@@ -1,6 +1,6 @@
 """상품 찾기 평가 (터미널 전용). 요금은 .env의 ANTHROPIC_API_KEY로 나옵니다.
 
-    python -m app.evaluate run 이름 [--no-ingredients] [--no-verify] [--no-think]   질문 30개를 돌려 저장
+    python -m app.evaluate run 이름 [--no-ingredients] [--no-verify] [--no-men] [--no-think]   질문 50개를 돌려 저장
     python -m app.evaluate verifier                                  검증 담당이 틀린 이유를 잡는지 시험
     python -m app.evaluate judge                                     아직 채점하지 않은 버전들을 한꺼번에 채점
     python -m app.evaluate report                                    점수표
@@ -23,12 +23,12 @@ from dotenv import load_dotenv
 
 from app import models
 from app.db import connect
-from app.eval_questions import CHECK, QUESTIONS, TUNE, Question
+from app.eval_questions import CHECK, MEN, QUESTIONS, TUNE, Question
 from app.finder import (
     TEXT, Finder, Options, Pick, Result, a_list, an_object, doc_for_claude, facts_for_claude, tagged,
 )
 from app.ingredients import INGREDIENTS
-from app.matching import broken_condition, contains, helpful_ingredients, known_ingredients
+from app.matching import ROUTINE, broken_condition, contains, helpful_ingredients, known_ingredients
 from app.products import load_products
 
 WORKERS = 10
@@ -108,7 +108,7 @@ def judge() -> None:
     def grade(question: Question) -> tuple[dict, float]:
         items = {}  # (상품 번호, 이유) -> 익명 번호. 여러 버전이 같은 답을 했으면 한 번만 채점합니다.
         for version in results.values():
-            for card in version[question.text]["cards"]:
+            for card in version.get(question.text, {"cards": []})["cards"]:
                 items.setdefault((card["goods_no"], card["reason"]), None)
         if not items:
             return {}, 0.0
@@ -147,6 +147,8 @@ def judge() -> None:
     with connect() as db:
         for question, (rows, _) in zip(QUESTIONS, graded):
             for label, version in results.items():
+                if question.text not in version:
+                    continue
                 judged = [
                     {**rows[key], "goods_no": key[0]}
                     for card in version[question.text]["cards"]
@@ -164,7 +166,7 @@ def judge() -> None:
 
 def understood_right(question: Question, found: dict) -> bool:
     """질문에서 조건을 바르게 뽑았는지. 원하는 특징은 표현이 여러 가지라 보지 않습니다."""
-    if question.status in ("medical", "other"):
+    if question.status in ("medical", "other", "explain"):
         return found.get("kind") == question.status
     if found.get("kind") != "recommend":
         return False
@@ -174,8 +176,11 @@ def understood_right(question: Question, found: dict) -> bool:
     same = found["category"] == wanted.category and found["pregnant"] == wanted.pregnant
     prices = (found["price_min"] or None, found["price_max"]) == (wanted.price_min, wanted.price_max)
     names = len(found["wanted"]) >= len(wanted.wanted) and len(found["excluded"]) == len(wanted.excluded)
+    # 종류나 성분을 말했으면 Claude가 routine이라고 해도 코드가 무시하므로, 그 결과로 봅니다. 예전 버전에는 이 칸이 없습니다.
+    routine = bool(found.get("routine")) and not (found["category"] or found["wanted"] or found["traits"])
+    men = (found.get("men_only", False), routine) == (wanted.men_only, wanted.routine)
     return (
-        same and prices and names
+        same and prices and names and men
         and set(wanted.concerns) <= concerns <= set(wanted.concerns) | set(question.may)
     )
 
@@ -184,6 +189,8 @@ def card_is_right(question: Question, card: dict, products: dict) -> bool:
     """추천한 상품이 '정답 조건'을 지키는지. 시스템이 이해한 조건이 아니라 사람이 적은 조건으로 봅니다."""
     product, wanted = products[card["goods_no"]], question.wanted
     if broken_condition(product, wanted):
+        return False
+    if wanted.routine and product.category not in ROUTINE:
         return False
     has_budget = wanted.price_min is not None or wanted.price_max is not None
     if has_budget and "price" not in product.facts:
@@ -215,6 +222,7 @@ def score(results: dict[str, dict], questions: list[Question], products: dict, f
         "고민에 잘 맞는 상품": share([f == 2 for f in fits]),
         "이유에 근거가 있음": share([not j["unsupported"] for j in shown]),
         "이유를 숨긴 카드": share([not card["reason"] for _, card in cards]),
+        "남성용 상품": share([products[card["goods_no"]].for_men for _, card in cards]),
         "평균 추천 수": statistics.mean(len(r["cards"]) for r in recommended),
         "다시 한 횟수": statistics.mean(r["retries"] for r in recommended),
         "시간(가운데값, 초)": statistics.median(r["seconds"] for r in recommended),
@@ -233,10 +241,13 @@ def score_tables() -> list[dict]:
             for j in row["judged"]:
                 fit.setdefault((question, j["goods_no"]), j["fit"])
     tables = []
-    for title, questions in (("전체 30개", QUESTIONS), ("고칠 때 본 15개", TUNE), ("처음 보는 15개", CHECK)):
-        scores = [score(r, questions, products, fit) for r in results.values()]
+    groups = (("예전 질문 30개", TUNE + CHECK), ("고칠 때 본 15개", TUNE), ("처음 보는 15개", CHECK), ("남자 질문 20개", MEN))
+    for title, questions in groups:
+        # 남자 질문은 나중에 더했으므로, 그 질문에 답한 버전만 보여줍니다.
+        versions = {name: r for name, r in results.items() if all(x.text in r for x in questions)}
+        scores = [score(r, questions, products, fit) for r in versions.values()]
         rows = [[name, *(show(name, s[name]) for s in scores)] for name in (scores[0] if scores else [])]
-        tables.append({"title": title, "versions": list(results), "rows": rows})
+        tables.append({"title": title, "versions": list(versions), "rows": rows})
     return tables
 
 
@@ -317,6 +328,7 @@ def main() -> None:
     parser.add_argument("label", nargs="?", default="지금")
     parser.add_argument("--no-ingredients", action="store_true", help="성분 문서를 쓰지 않음")
     parser.add_argument("--no-verify", action="store_true", help="검증하지 않음")
+    parser.add_argument("--no-men", action="store_true", help="남성용 상품에 점수를 더하지 않음")
     parser.add_argument("--no-think", action="store_true", help="추천 이유를 쓰기 전에 생각하지 않음")
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3], help="verifier의 거짓 예시를 뽑는 번호")
     args = parser.parse_args()
@@ -328,7 +340,7 @@ def main() -> None:
     if args.command == "run":
         run(args.label, Options(
             use_ingredients=not args.no_ingredients, refresh=False,
-            verify=not args.no_verify, think=not args.no_think,
+            verify=not args.no_verify, think=not args.no_think, prefer_men=not args.no_men,
         ))
     elif args.command == "judge":
         judge()

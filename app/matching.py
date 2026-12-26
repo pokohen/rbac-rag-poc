@@ -117,20 +117,20 @@ def broken_condition(product: Product, wanted: Conditions) -> str | None:
 
 
 def rank(
-    question: str, products: list[Product], wanted: Conditions, use_ingredients: bool = True
+    question: str, products: list[Product], wanted: Conditions, use_ingredients: bool = True, prefer_men: bool = True
 ) -> list[tuple[float, Product]]:
     """(점수, 상품)을 점수 높은 순서로 돌려줍니다."""
     fits = [p for p in products if broken_condition(p, wanted) is None]
     if not fits:
         return []
     if wanted.basis == "평점":
-        scores = [trusted_rating(p) + MEN_RATING * p.for_men for p in fits]
+        scores = [trusted_rating(p) + MEN_RATING * (prefer_men and p.for_men) for p in fits]
     else:
         scores = [
             models.similarity(question, product_text(p))
             + DESCRIPTION_WEIGHT * description_fit(p, wanted)
             + (trusted_rating(p) or USUAL_RATING) / 10
-            + MEN_WEIGHT * p.for_men
+            + MEN_WEIGHT * (prefer_men and p.for_men)
             for p in fits
         ]
     if wanted.basis == "성분" and use_ingredients:

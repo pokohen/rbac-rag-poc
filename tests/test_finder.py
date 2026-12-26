@@ -561,3 +561,16 @@ def test_crash_is_still_traced(monkeypatch):
         ask_api(monkeypatch, headers)
     run = traces.recent_runs(1)[0]
     assert run["status"] == "stopped" and run["steps"][-1]["error"] == "ZeroDivisionError"
+
+
+def test_evaluation_checks_men_conditions_and_skips_old_versions():
+    routine = Question("뭐부터 사?", Conditions(routine=True))
+    found = {**ASK, "category": None, "concerns": [], "price_max": None, "routine": True}
+    assert evaluate.understood_right(routine, found)
+    assert not evaluate.understood_right(routine, {**found, "routine": False})
+    assert not evaluate.understood_right(routine, {**found, "men_only": True})
+    # 예전 버전의 결과에는 men_only와 routine이 없습니다.
+    old = {key: value for key, value in ASK.items() if key not in ("men_only", "routine")}
+    cream = Question("건조한데 2만 원 이하 크림", Conditions(category="크림", concerns=(Concern.DRY,), price_max=20000))
+    assert evaluate.understood_right(cream, old)
+    assert not evaluate.card_is_right(routine, {"goods_no": item(1).goods_no}, {item(1).goods_no: item(1)})  # 크림은 기본 셋이 아님

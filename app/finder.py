@@ -156,6 +156,7 @@ class Options:
     use_ingredients: bool = True  # 성분 문서로 다시 순위를 매기고 설명에도 쓴다
     refresh: bool = True  # 오래되거나 없는 가격을 다시 찾는다
     verify: bool = True  # 추천을 검증하고, 틀리면 다시 한다
+    prefer_men: bool = True  # 남성용이라고 적힌 상품에 점수를 더한다
     think: bool = True  # 추천 이유를 쓰기 전에 Claude가 생각할 시간을 준다
     shown: int = SHOWN  # 추천할 상품 수. 추천 담당에게는 후보를 두 배로 보여준다
 
@@ -314,7 +315,7 @@ class Finder:
 
     def search(self, state: State, step: Step) -> State:
         products = [p for p in load_products() if p.goods_no not in state["rejected"]]
-        ranked = rank(state["question"], products, state["conditions"], self.options.use_ingredients)
+        ranked = rank(state["question"], products, state["conditions"], self.options.use_ingredients, self.options.prefer_men)
         if state["conditions"].routine:
             ranked = one_of_each(ranked)
         # 평점이 기준이면 Claude가 고를 것이 없습니다. 평점이 높은 것부터 그대로 보여줍니다.
