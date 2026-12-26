@@ -7,7 +7,7 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.users import Level, User
+from app.users import User
 
 ALGORITHM = "HS256"  # 고정. 토큰 헤더의 alg 값을 믿고 따라가지 않습니다.
 TOKEN_LIFETIME = timedelta(minutes=15)
@@ -21,7 +21,6 @@ def create_token(user: User) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user.username,
-        "level": int(user.level),
         "iat": now,
         "exp": now + TOKEN_LIFETIME,
     }
@@ -39,7 +38,7 @@ bearer = HTTPBearer(auto_error=False)
 def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> User:
-    """서명이 검증된 토큰에서만 아이디와 등급을 읽습니다. 요청 본문이나 다른 헤더는 보지 않습니다."""
+    """서명이 검증된 토큰에서만 아이디를 읽습니다. 요청 본문이나 다른 헤더는 보지 않습니다."""
     if credentials is None:
         raise unauthorized("Not authenticated")
     try:
@@ -47,8 +46,8 @@ def current_user(
             credentials.credentials,
             JWT_SECRET,
             algorithms=[ALGORITHM],  # alg=none 등 다른 알고리즘은 여기서 거부됩니다.
-            options={"require": ["sub", "level", "iat", "exp"]},
+            options={"require": ["sub", "iat", "exp"]},
         )
-        return User(payload["sub"], Level(payload["level"]))
-    except (jwt.InvalidTokenError, ValueError):
+        return User(payload["sub"])
+    except jwt.InvalidTokenError:
         raise unauthorized("Not authenticated")
