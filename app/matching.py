@@ -1,7 +1,10 @@
 """조건에 맞는 상품 고르기. Claude를 부르지 않고 코드로만 합니다.
 
 1. 꼭 지켜야 하는 조건(종류, 가격, 빼 달라는 성분, 임신)으로 거른다.
-2. 남은 상품에 점수를 매긴다. 피부 타입, 특징, 성분 문서가 고민과 맞을수록 높다.
+2. 남은 상품에 점수를 매긴다. 기준은 질문에 따라 다르다.
+   - 피부 타입, 고민, 원하는 성분을 말했으면: 성분 문서와 맞는 정도가 가장 중요하고, 판매 설명도 본다.
+   - 원하는 특징(톤업, 산뜻한)만 말했으면: 판매 설명과 맞는 정도.
+   - "크림 추천해줘"처럼 아무 말이 없으면: 평점.
 성분 문서는 여기서 순위를 다시 매길 때(리랭크) 한 번, 추천 이유를 쓸 때 또 한 번 쓰입니다.
 """
 
@@ -33,7 +36,9 @@ SKIN_WORDS = {
     Concern.OIL: ("지성",),
     Concern.ACNE: ("여드름", "트러블"),
 }
-USUAL_RATING = 4.7  # 거의 모든 상품이 4.7~4.9라서 평점은 비슷할 때 순서만 가릅니다.
+INGREDIENT_WEIGHT = 3  # 성분이 맞는 정도(0~1)를 판매 설명이 맞는 정도(0~1)보다 세 배 중요하게 봅니다.
+USUAL_RATING = 4.7  # 거의 모든 상품이 4.7~4.9입니다.
+USUAL_REVIEWS = 50  # 리뷰가 이보다 적으면 평점을 덜 믿습니다. 리뷰 수를 모르면 이만큼이라고 봅니다.
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,14 @@ class Conditions:
     wanted: tuple[str, ...] = ()
     excluded: tuple[str, ...] = ()
     pregnant: bool = False
+    traits: tuple[str, ...] = ()  # 톤업, 산뜻한, 비건처럼 성분도 고민도 아닌 특징
+
+    @property
+    def basis(self) -> str:
+        """무엇을 기준으로 순위를 매길지"""
+        if self.concerns or self.wanted:
+            return "성분"
+        return "설명" if self.traits else "평점"
 
 
 def value(product: Product, name: str) -> str:
@@ -93,9 +106,15 @@ def rank(
     fits = [p for p in products if broken_condition(p, wanted) is None]
     if not fits:
         return []
-    vector = models.embed(question)
-    scores = [similarity(vector, p) + description_fit(p, wanted) for p in fits]
-    if use_ingredients:
+    if wanted.basis == "평점":
+        scores = [trusted_rating(p) for p in fits]
+    else:
+        vector = models.embed(question)
+        scores = [
+            similarity(vector, p) + description_fit(p, wanted) + (trusted_rating(p) or USUAL_RATING) / 10
+            for p in fits
+        ]
+    if wanted.basis == "성분" and use_ingredients:
         # 성분을 모르는 상품은 0점이 아니라 평균을 줍니다. 정보가 없는 것은 나쁜 것이 아닙니다.
         found = [ingredient_fit(p, wanted) if "ingredients" in p.facts else None for p in fits]
         known = [score for score in found if score is not None]
@@ -122,19 +141,30 @@ def similarity(vector: list[float], product: Product) -> float:
 
 
 def description_fit(product: Product, wanted: Conditions) -> float:
-    """판매 설명이 고민과 맞는 정도(0~2)와 평점(아주 조금)."""
+    """판매 설명이 고민이나 원하는 특징과 맞는 정도(0~1)."""
     skin, text = value(product, "skin_type"), product_text(product)
     points = []
     for concern in wanted.concerns:
         point = float(any(word in text for word in CONCERN_WORDS[concern]))
         if concern in SKIN_WORDS:
-            if any(word in skin for word in SKIN_WORDS[concern]):
-                point += 1
-            elif not skin or "모든" in skin:
-                point += 0.5
+            named = any(word in skin for word in SKIN_WORDS[concern])
+            open_to_all = not skin or "모든" in skin
+            point = (point + (1 if named else 0.5 if open_to_all else 0)) / 2
         points.append(point)
-    rating = float(value(product, "rating") or USUAL_RATING)
-    return average_of(points) + (rating - USUAL_RATING) / 10
+    points += [float(trait in text) for trait in wanted.traits]
+    return average_of(points)
+
+
+def trusted_rating(product: Product) -> float:
+    """리뷰가 적을수록 보통 평점(4.7)에 가깝게 당긴 평점. 평점을 모르면 0.
+
+    그대로 쓰면 리뷰 1개짜리 5.0이 리뷰 4만 개짜리 4.9를 이깁니다.
+    """
+    if "rating" not in product.facts:
+        return 0.0
+    reviews = int(value(product, "review_count") or USUAL_REVIEWS)
+    total = float(value(product, "rating")) * reviews + USUAL_RATING * USUAL_REVIEWS
+    return total / (reviews + USUAL_REVIEWS)
 
 
 def ingredient_fit(product: Product, wanted: Conditions) -> float:
@@ -146,7 +176,7 @@ def ingredient_fit(product: Product, wanted: Conditions) -> float:
     ]
     careful = any(concern in i.caution_for for i in ingredients for concern in wanted.concerns)
     asked = [float(contains(product, name)) for name in wanted.wanted]
-    return 2 * average_of(points) - 0.5 * careful + 2 * average_of(asked)
+    return INGREDIENT_WEIGHT * (average_of(points) - 0.25 * careful + average_of(asked))
 
 
 def average_of(points: list[float]) -> float:

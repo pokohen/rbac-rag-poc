@@ -19,7 +19,7 @@ from app.products import Fact, Product, load_products, needs_price_check, save_p
 from app.users import add_admin, check_password, create_user
 
 ASK = {"kind": "recommend", "category": "크림", "concerns": ["건조"], "price_min": None,
-       "price_max": 20000, "wanted": [], "excluded": [], "pregnant": False}
+       "price_max": 20000, "wanted": [], "excluded": [], "pregnant": False, "traits": []}
 
 
 def item(number, price="15000", ingredients="세라마이드, 글리세린", category="크림", **facts):
@@ -148,7 +148,38 @@ def test_unknown_ingredients_are_not_the_worst():
     assert [p.name for _, p in ranked] == ["상품7", "상품8", "상품9"]
 
 
+def test_plain_request_is_ranked_by_trusted_rating():
+    few = item(5, rating="5", review_count="1")
+    many = item(6, rating="4.9", review_count="40000")
+    unknown, low = item(7), item(8, rating="4.4")
+    ranked = rank("크림 추천해줘", [unknown, few, low, many], Conditions(category="크림"))
+    assert [p for _, p in ranked] == [many, few, low, unknown]
+
+
+def test_concern_puts_ingredients_before_rating_and_wording():
+    popular = item(5, ingredients="녹차추출물", features="건성 보습 수분 크림", rating="5", review_count="9999")
+    fitting = item(6, ingredients="세라마이드, 나이아신아마이드", features="크림", rating="4.5")
+    both = Conditions(concerns=(Concern.DRY, Concern.OIL))  # 복합성
+    assert rank("복합성 크림", [popular, fitting], both)[0][1] == fitting
+
+
+def test_trait_is_not_a_plain_request():
+    popular, tone_up = item(5, rating="5", review_count="9999"), item(6, features="톤업 크림")
+    ranked = rank("톤업 크림", [popular, tone_up], Conditions(traits=("톤업",)))
+    assert ranked[0][1] == tone_up
+
+
 # --- 흐름 ---
+
+
+def test_plain_request_shows_the_top_rated_in_order():
+    for number, rating in ((5, "4.7"), (6, "4.9"), (7, "4.8"), (8, "4.6")):
+        save_product(item(number, rating=rating))
+    claude = FakeClaude(
+        understand={**ASK, "concerns": [], "price_max": None}, recommend={"picks": [pick(5), pick(7), pick(6)]}
+    )
+    result, _ = find(claude)
+    assert numbers(result) == [6, 7, 5] and "평점" in result.answer
 
 
 def test_recommends_only_products_that_fit():
@@ -194,8 +225,14 @@ def test_verifier_quote_must_be_in_the_reason():
     assert result.cards[0]["reason"] and claude.count(finder.RECOMMEND_RULES) == 1
 
 
-def test_medical_claim_is_blocked_even_if_claude_approves():
-    result, _ = find(FakeClaude(recommend={"picks": [pick(1, "여드름을 치료해요.")]}))
+def test_quote_matches_despite_spacing_and_punctuation():
+    claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가, 들어 있어요.")]}, verify=reject(1, "달팽이가 들어있어요"))
+    assert find(claude)[0].cards[0]["reason"] == ""
+
+
+@pytest.mark.parametrize("claim", ["여드름을 치료해요.", "일주일 만에 좋아져요.", "주름이 사라져요."])
+def test_promises_are_blocked_even_if_claude_approves(claim):
+    result, _ = find(FakeClaude(recommend={"picks": [pick(1, claim)]}))
     assert result.cards[0]["reason"] == ""
 
 
