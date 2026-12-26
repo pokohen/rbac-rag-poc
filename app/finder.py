@@ -99,6 +99,7 @@ RECOMMEND_RULES = """남자 화장품 상점에서 후보 상품 가운데 손�
 - 상품에 대한 말은 그 상품의 정보에만, 성분에 대한 말은 <ingredient_docs>에만 근거하세요. 적히지 않은 것은 쓰지 마세요.
 - 성분이 도움을 줄 수 있다는 말은 그 상품의 helpful_ingredient_ids에 있는 성분에만, 문서의 helps에 있는 고민에만 쓰세요.
   그 밖의 성분은 들어 있다고만 하거나 언급하지 마세요. 여러 성분을 묶어 말할 때는 모두에 맞는 말만 쓰세요.
+- 사용감(가볍다, 산뜻하다, 끈적이지 않는다, 부담이 적다)은 그 상품의 features에 적혀 있을 때만 쓰세요. 없으면 사용감은 말하지 마세요.
 - 효과를 약속하지 마세요. "효과가 있어요" 대신 "도움을 줄 수 있는 성분이 들어 있어요"라고 쓰세요. 치료나 완치라는 말도 쓰지 마세요.
 - 상품의 성분 함량은 알 수 없습니다. 가격, 평점, 임신 중 주의는 화면에 따로 나오니 쓰지 마세요.
 - ingredients는 전성분이 아니라 주요 성분입니다. 어떤 성분이 없다고 쓰지 마세요. features에 그렇게 적혀 있을 때만 괜찮습니다.
@@ -111,12 +112,14 @@ reason을 구절로 나눠 claims에 넣으세요. quote는 reason에서 그대�
 무엇이 없는지 짧게 쓴 다음, 그에 맞게 verdict를 정하세요.
 '근거 없음'은 다음과 같은 것뿐입니다.
 - 그 상품의 product에 없는 특징, 성분, 함량, 피부 타입을 말한다.
+- product에 없는 사용감을 말한다. "가볍게 쓰기 좋아요", "부담이 적은 편이에요"처럼 권하는 말로 써도 사용감입니다.
 - ingredient_docs에 없는 성분의 작용을 말하거나, product의 helpful_ingredient_ids에 없는 성분이 도움이 된다고 말한다.
 - 효과를 약속하거나 병을 치료한다고 말한다.
 - 어떤 성분이 없다고 단정하는데 product의 features에 그런 말이 없다. (ingredients에는 주요 성분만 있습니다)
 다음은 모두 '근거 있음'입니다.
 - product의 for_men이 true일 때 남성용이라고 한 것
-- product의 특징을 그대로 전하거나 뜻이 같은 다른 말로 쓴 것
+- product의 특징을 그대로 전하거나 뜻이 같은 다른 말로 쓴 것. 사용감도 features에 '가벼운 제형'이 있으면
+  "가볍게 바를 수 있어요"는 근거 있음입니다.
 - 문서의 helps에 있는 고민에 "도움을 줄 수 있다"고 한 것
 - <question>에 있는 손님의 피부 타입이나 고민을 되풀이하며 추천하는 말, 조심하라는 말, 정보가 확인되지 않는다는 말
 - 같은 성분을 다른 이름으로 부른 것 (소듐하이알루로네이트 = 히알루론산)
@@ -147,6 +150,16 @@ CHECK_EXPLANATION_RULES = """기초화장품 설명(<explanation>)이 자료와 
 
 # 화장품이 병을 고치거나 효과를 약속하는 것처럼 읽히는 말. Claude의 검사와 별개로 코드가 막습니다.
 FORBIDDEN = re.compile(r"치료|완치|효과가\s*(?:있|좋|뛰어)|부작용이?\s*없|100\s*%|만에|사라[지져]|없어[지져]")
+
+# "가볍게 쓰기 좋아요"처럼 권하는 말로 쓴 사용감은 Claude가 자주 놓쳐서 코드가 막습니다. (이유에 쓴 말, 상품 정보에 있어야 하는 말)
+LIGHT = r"가볍|가벼|산뜻|라이트|끈적임\s*(?:없|적|제로|을 줄)"
+FEELS = (
+    (r"가볍|가벼운", LIGHT),
+    (r"산뜻", LIGHT + "|상쾌|개운|보송"),
+    (r"부담\s*(?:이|은|도)?\s*(?:없|적|덜)", LIGHT + "|자극|순한|순하|민감|모든 ?피부|무향|향료|논코메도"),
+)
+# '산뜻한 크림을 찾으신다면'은 상품이 아니라 손님의 바람을 되풀이한 말입니다.
+WISH = re.compile(r"[^.,]{0,14}(?:찾으|찾는|원하|싶으|싶은|싫)")
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -514,7 +527,7 @@ class Finder:
 
 
 def false_by_code(pick: Pick) -> str:
-    """Claude에게 묻지 않아도 알 수 있는 거짓: 금지한 말, 없는 성분, 없는 숫자."""
+    """Claude에게 묻지 않아도 알 수 있는 거짓: 금지한 말, 없는 성분, 없는 숫자, 없는 사용감."""
     if found := FORBIDDEN.search(pick.reason):
         return f"'{found[0]}'라는 말은 쓸 수 없음"
     known = known_ingredients(pick.product)
@@ -527,6 +540,10 @@ def false_by_code(pick: Pick) -> str:
     for number in re.findall(r"\d+(?:\.\d+)?(?=\s*%)", pick.reason):
         if not re.search(rf"(?<![\d.]){re.escape(number)}(?![\d.])", source):
             return f"{number}%라는 숫자는 상품 정보에 없음"
+    about = " ".join([pick.product.name, *(f.value for n, f in pick.product.facts.items() if n in ("features", "skin_type"))])
+    for said, needed in FEELS:
+        if (found := re.search(said, WISH.sub("", pick.reason))) and not re.search(needed, about):
+            return f"'{found[0]}'이라는 사용감은 상품 정보에 없음. 사용감을 빼고 쓰세요"
     return ""
 
 
