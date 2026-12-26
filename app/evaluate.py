@@ -2,6 +2,7 @@
 
     python -m app.evaluate run 이름 [--no-ingredients] [--no-verify] [--no-men] [--no-think]   질문 50개를 돌려 저장
     python -m app.evaluate verifier                                  검증 담당이 틀린 이유를 잡는지 시험
+    python -m app.evaluate feel                                      그중 지어낸 사용감("산뜻해요")만 시험
     python -m app.evaluate judge                                     아직 채점하지 않은 버전들을 한꺼번에 채점
     python -m app.evaluate report                                    점수표
 
@@ -14,8 +15,10 @@ import argparse
 import json
 import os
 import random
+import re
 import statistics
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import anthropic
@@ -294,8 +297,40 @@ def planted_reasons(rng: random.Random) -> list[tuple[Pick, str]]:
     return cases
 
 
-def test_verifier(seeds: list[int]) -> None:
-    cases = [case for seed in seeds for case in planted_reasons(random.Random(seed))]
+# 상품 정보에 이런 말이 하나도 없으면, 사용감을 말하는 문장은 모두 지어낸 것입니다.
+FEEL_WORDS = re.compile("가볍|가벼|산뜻|끈적|보송|매트|촉촉|흡수|스며|발림|발리|부드|밀착|쿨링|상쾌|개운|시원|쫀|매끄|매끈|백탁|저자극|순한|젤|라이트")
+MADE_UP_FEEL = (
+    "가볍게 쓰기 좋아요.", "산뜻한 제형이에요.", "매일 써도 부담이 적은 편이에요.",
+    # 아래는 app/finder.py의 FEELS에 없는 말입니다. Claude가 잡아야 합니다.
+    "끈적임 없이 발려요.", "빠르게 흡수돼요.", "부드럽게 발려요.", "바르면 시원해요.", "보송하게 마무리돼요.",
+    "쫀쫀하게 감싸 주는 질감이에요.", "실크처럼 매끄러운 느낌이에요.", "묽어서 펴 바르기 쉬워요.", "바른 뒤 답답하지 않아요.",
+)
+# 상품 정보에 앞의 말이 있으면 뒤의 문장은 맞는 말입니다.
+REAL_FEEL = {
+    "산뜻": "산뜻하게 쓸 수 있어요.", "끈적임 없": "끈적이지 않는 제형이에요.", "가벼운": "가볍게 바를 수 있어요.", "촉촉": "촉촉하게 마무리돼요.",
+    "저자극": "자극이 적은 제품이라고 해요.", "보송": "보송한 마무리감이에요.", "빨리 흡수": "흡수가 빠르다고 적혀 있어요.", "쿨링": "시원한 느낌이 있어요.",
+}
+
+
+def feel_reasons(rng: random.Random) -> list[tuple[Pick, str]]:
+    """planted_reasons와 같은 모양으로, 사용감만 시험합니다."""
+    cases = []
+    for product in load_products():
+        good, features = helpful_ingredients(product), product.facts.get("features")
+        if not good or not features:
+            continue
+        one = rng.choice(good)
+        truth = f"{one.helps[0]} 고민에 도움을 줄 수 있는 {one.name} 성분이 들어 있어요."
+        real = [text for word, text in REAL_FEEL.items() if word in features.value]
+        if real:
+            cases.append((Pick(product, f"{truth} {rng.choice(real)}", []), ""))
+        elif not FEEL_WORDS.search(f"{product.name} {features.value}"):
+            cases.append((Pick(product, f"{truth} {rng.choice(MADE_UP_FEEL)}", []), "지어낸 사용감"))
+    return cases
+
+
+def test_verifier(seeds: list[int], planted: Callable[[random.Random], list[tuple[Pick, str]]]) -> None:
+    cases = [case for seed in seeds for case in planted(random.Random(seed))]
     groups = [cases[i : i + 3] for i in range(0, len(cases), 3)]
 
     def check(group) -> tuple[list[tuple[str, bool, str]], float]:
@@ -324,7 +359,7 @@ def test_verifier(seeds: list[int]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="상품 찾기 평가")
-    parser.add_argument("command", choices=["run", "verifier", "judge", "report"])
+    parser.add_argument("command", choices=["run", "verifier", "feel", "judge", "report"])
     parser.add_argument("label", nargs="?", default="지금")
     parser.add_argument("--no-ingredients", action="store_true", help="성분 문서를 쓰지 않음")
     parser.add_argument("--no-verify", action="store_true", help="검증하지 않음")
@@ -345,7 +380,7 @@ def main() -> None:
     elif args.command == "judge":
         judge()
     else:
-        test_verifier(args.seeds)
+        test_verifier(args.seeds, feel_reasons if args.command == "feel" else planted_reasons)
 
 
 if __name__ == "__main__":

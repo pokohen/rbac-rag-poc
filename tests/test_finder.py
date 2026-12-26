@@ -18,7 +18,7 @@ from app import evaluate, finder, history, llm, products, traces
 from app.auth import create_token
 from app.db import connect
 from app.eval_questions import Question
-from app.finder import Finder, Options, Result
+from app.finder import Finder, Options, Pick, Result, false_by_code
 from app.ingredients import Concern
 from app.main import app
 from app.matching import Conditions, broken_condition, helpful_ingredients, rank
@@ -147,6 +147,18 @@ def test_men_products_come_first_but_do_not_beat_a_much_better_match():
     assert rank("건조", [same, men], dry)[0][1] is men
     poor = named(7, "옴므 크림", ingredients="향료", features="산뜻함")
     assert rank("건조", [poor, same], dry)[0][1] is same
+
+
+@pytest.mark.parametrize("reason, features, wrong", [
+    ("가볍게 쓰기 좋아요.", "남성용 젤 타입 클렌저", True), ("산뜻해요.", "세미 매트 마무리", True),
+    ("부담이 적은 편이에요.", "밀착력 향상", True), ("가볍게 쓰기 좋아요.", "끈적임 없는 젤 타입", False),
+    ("산뜻하게 쓸 수 있어요.", "가벼운 제형", False), ("부담 없이 쓸 수 있어요.", "저자극 패드", False),
+    ("산뜻한 크림을 찾으신다면 맞을 수 있어요.", "보습 크림", False),
+    ("산뜻한 크림을 찾으신다면 가벼운 이 크림이 맞아요.", "보습 크림", True),
+])
+def test_feel_needs_to_be_written_in_the_product(reason, features, wrong):
+    """검증 담당이 놓치던 말입니다. (docs/evaluation.md)"""
+    assert bool(false_by_code(Pick(item(1, features=features), reason, []))) == wrong
 
 
 def test_aftershave_beats_better_rated_toners_in_any_spelling():
