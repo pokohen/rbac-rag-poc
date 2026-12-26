@@ -25,6 +25,8 @@ from app.users import add_admin, check_password, create_user
 ASK = {"kind": "recommend", "category": "크림", "concerns": ["건조"], "price_min": None,
        "price_max": 20000, "wanted": [], "excluded": [], "pregnant": False, "traits": []}
 
+RECOMMEND_RULES, RECOMMEND_FIVE = (finder.RECOMMEND_RULES.format(shown=n) for n in (3, 5))
+
 
 def item(number, price="15000", ingredients="세라마이드, 글리세린", category="크림", **facts):
     values = {"price": price, "ingredients": ingredients, "features": "보습 크림", **facts}
@@ -47,7 +49,8 @@ class FakeClaude:
 
     def __init__(self, understand=ASK, recommend=None, verify=None, search=None):
         self.answers = {
-            finder.UNDERSTAND_RULES: understand, finder.RECOMMEND_RULES: recommend,
+            finder.UNDERSTAND_RULES: understand,
+            RECOMMEND_RULES: recommend, RECOMMEND_FIVE: recommend,
             finder.VERIFY_RULES: verify, None: search,
         }
         self.calls = []
@@ -73,7 +76,7 @@ class FakeClaude:
         if isinstance(answer, Exception):
             raise answer
         if answer is None:
-            answer = pick_all(content) if rules == finder.RECOMMEND_RULES else {"claims": []}
+            answer = pick_all(content) if rules in (RECOMMEND_RULES, RECOMMEND_FIVE) else {"claims": []}
         blocks = [SimpleNamespace(type="text", text=json.dumps(answer))]
         if rules is None:
             url = "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo="
@@ -209,7 +212,7 @@ def test_wrong_reason_is_rewritten_and_good_one_is_kept():
     result, work = find(claude)
     assert [card["reason"] for card in result.cards] == ["맞는 이유", "고친 이유"]
     assert [s.name for s in work.steps[5:]] == ["추천", "정보 보충", "검증"]
-    second = [c for c in claude.calls if c.get("system") == finder.RECOMMEND_RULES][1]
+    second = [c for c in claude.calls if c.get("system") == RECOMMEND_RULES][1]
     assert "달팽이" in second["messages"][0]["content"]  # 무엇이 틀렸는지 알려줍니다
     assert claude.count(finder.VERIFY_RULES) == 3  # 통과한 이유는 다시 검사하지 않습니다
 
@@ -217,14 +220,14 @@ def test_wrong_reason_is_rewritten_and_good_one_is_kept():
 def test_retries_stop_and_unproven_reason_is_hidden():
     claude = FakeClaude(recommend={"picks": [pick(1, "달팽이가 들어 있어요.")]}, verify=reject("달팽이"))
     result, _ = find(claude)
-    assert claude.count(finder.RECOMMEND_RULES) == 1 + finder.MAX_RETRIES
+    assert claude.count(RECOMMEND_RULES) == 1 + finder.MAX_RETRIES
     assert numbers(result) == [1] and result.cards[0]["reason"] == ""
 
 
 def test_verifier_quote_must_be_in_the_reason():
     claude = FakeClaude(recommend={"picks": [pick(1, "달팽이 이야기")]}, verify=reject("이유에 없는 구절"))
     result, _ = find(claude)
-    assert result.cards[0]["reason"] and claude.count(finder.RECOMMEND_RULES) == 1
+    assert result.cards[0]["reason"] and claude.count(RECOMMEND_RULES) == 1
 
 
 def test_quote_matches_despite_spacing_and_punctuation():
@@ -248,7 +251,7 @@ def test_other_questions_stop_after_the_first_step(kind):
 def test_no_match_costs_no_recommendation():
     claude = FakeClaude(understand={**ASK, "price_max": 1000})
     result, _ = find(claude)
-    assert result.status == "no_match" and claude.count(finder.RECOMMEND_RULES) == 0
+    assert result.status == "no_match" and claude.count(RECOMMEND_RULES) == 0
 
 
 def test_claude_failure_is_reported():

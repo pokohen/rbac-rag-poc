@@ -6,21 +6,22 @@ import time
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import evaluate, llm, models, robots, sessions, traces
+from app import evaluate, levels, llm, models, robots, sessions, traces
 from app.auth import create_token, current_user, unauthorized
 from app.db import upgrade
-from app.finder import Finder, Result
+from app.finder import Finder, Options, Result
 from app.history import create_chat, delete_chat, find_chat, list_chats, recent_messages, save_message
 from app.limits import limit_attempts
 from app.matching import product_text
 from app.products import load_products
-from app.users import User, check_password, create_user, is_admin, set_master
+from app.users import User, check_password, create_user, is_admin, list_users, set_master
 
 HISTORY_SHOWN = 50  # 화면에 보여줄 지난 대화 수
 PREVIOUS_SEARCHES = 3  # 상품을 찾을 때 참고할 앞 질문 수
@@ -75,6 +76,10 @@ class QueryRequest(BaseModel):
     chat_id: int | None = Field(None, ge=1, lt=2**63)  # 비우면 새 대화를 만듭니다.
 
 
+class LevelRequest(BaseModel):
+    level: Literal["일반", "골드"]  # 관리자 지정은 터미널에서만 합니다(app/manage.py).
+
+
 def not_found() -> HTTPException:
     # '없음'과 '권한 없음'이 모두 이 응답을 씁니다. 이유를 구분해 적으면 존재가 드러납니다.
     return HTTPException(404, "Not Found")
@@ -125,6 +130,15 @@ def logout(response: Response, refresh_token: str = Cookie("")):
     response.delete_cookie("refresh_token", path="/auth")
 
 
+@app.get("/me")
+def get_me(user: User = Depends(current_user)):
+    """내 등급과 오늘 남은 질문 수. 화면에 보여주는 용도이고, 제한은 질문을 받을 때 서버가 합니다."""
+    level = levels.level_of(user.username)
+    limit = level.daily_questions
+    left = None if limit is None else max(0, limit - levels.asked_today(user.username))
+    return {"username": user.username, "level": level.name, "daily_questions": limit, "questions_left": left}
+
+
 # --- 상품 찾기 ---
 
 
@@ -143,15 +157,16 @@ def query_products(body: QueryRequest, user: User = Depends(current_user)):
         raise HTTPException(503, "Claude API key is not configured")
     if llm.spent_today() >= llm.DAILY_BUDGET:
         raise HTTPException(429, "Daily budget exceeded")
-    if body.chat_id is None:
-        chat = create_chat(user.username, body.question)
-    else:
-        chat = my_chat(body.chat_id, user)
-    lines = find_products(chat, body.question)
+    chat = None if body.chat_id is None else my_chat(body.chat_id, user)
+    level = levels.level_of(user.username)
+    if not levels.take_question(user.username, level.daily_questions):
+        raise HTTPException(429, "Daily question limit exceeded")
+    chat = chat or create_chat(user.username, body.question)
+    lines = find_products(user, level, chat, body.question)
     return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
-def find_products(chat: dict, question: str) -> Iterator[str]:
+def find_products(user: User, level: levels.Level, chat: dict, question: str) -> Iterator[str]:
     previous = [
         {
             "question": m["question"],
@@ -166,7 +181,7 @@ def find_products(chat: dict, question: str) -> Iterator[str]:
     try:
         yield json.dumps({"chat": chat}, ensure_ascii=False) + "\n"
         with llm.new_client() as client:
-            finder = Finder(client)
+            finder = Finder(client, Options(refresh=level.fresh_prices, shown=level.shown))
             for event in finder.run(question, previous):
                 if isinstance(event, Result):
                     status = event.status
@@ -177,6 +192,8 @@ def find_products(chat: dict, question: str) -> Iterator[str]:
                     line = {"done": event.name, "attempt": event.attempt, "kind": event.result.get("kind")}
                     yield json.dumps(line, ensure_ascii=False) + "\n"
     finally:  # 중간에 창을 닫거나 오류가 나도 거기까지의 기록과 쓴 돈은 남깁니다.
+        if status in ("unavailable", "empty"):
+            levels.give_back_question(user.username)
         if finder:
             llm.add_spending(finder.researcher.spent)
         ms = round((time.monotonic() - started) * 1000)
@@ -198,7 +215,7 @@ def remove_chat(chat: dict = Depends(my_chat), user: User = Depends(current_user
     delete_chat(user.username, chat["id"])
 
 
-# --- 관리자만 보는 실행 기록 ---
+# --- 관리자만 보는 실행 기록과 회원 관리 ---
 
 
 def current_admin(user: User = Depends(current_user)) -> User:
@@ -222,3 +239,15 @@ def admin_list_runs(_: User = Depends(current_admin)):
 def admin_evaluation(_: User = Depends(current_admin)):
     """버전마다의 평가 점수표. 평가는 터미널에서 실행합니다(python -m app.evaluate)."""
     return evaluate.score_tables()
+
+
+@app.get("/admin/members", include_in_schema=False)
+def admin_list_members(_: User = Depends(current_admin)):
+    return [{"username": u.username, "level": levels.level_of(u.username).name} for u in list_users()]
+
+
+@app.put("/admin/members/{username}", status_code=204, include_in_schema=False)
+def admin_set_level(username: str, body: LevelRequest, _: User = Depends(current_admin)):
+    """일반과 골드만 오갑니다. 관리자의 등급은 여기서 바꿀 수 없습니다."""
+    if not levels.set_gold(username, body.level == "골드"):
+        raise not_found()

@@ -31,6 +31,7 @@ def fresh_limits():
     limits.attempts.clear()
     with connect() as db:
         db.execute("DELETE FROM spending")
+        db.execute("DELETE FROM question_counts")
 
 
 @pytest.fixture(autouse=True)
