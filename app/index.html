@@ -31,6 +31,9 @@
   .muted,time,code { font-size:12px; color:var(--muted) }
   .error { color:var(--point) }
   .primary { background:var(--green); color:white; padding:10px; font-weight:650 }
+  .primary small { display:block; font-size:12px; font-weight:400 }
+  .gold { background:#7a5a00 }
+  .primary.gold:hover { background:#5f4600 }
   .primary:hover { background:var(--green-dark) }
   .link { color:var(--green); padding:6px }
   .avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#ffe3dc; color:#8f2c1c; border-radius:50%; font-weight:800; font-size:17px }
@@ -174,7 +177,8 @@
     <form id="login-form">
       <label>아이디 <input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>비밀번호 <input name="password" type="password" required></label>
-      <button class="primary" id="login-button"></button>
+      <button class="primary" id="login-button" name="level" value="일반"></button>
+      <button class="primary gold" id="gold-button" name="level" value="골드"></button>
     </form>
     <p class="error" id="login-error" role="alert"></p>
     <div class="switch">
@@ -306,7 +310,7 @@ function onSubmit(formId, handle) {
     const started = session;
     button.disabled = true;
     try {
-      await handle(new FormData(event.target));
+      await handle(new FormData(event.target, event.submitter)); // 누른 버튼의 값도 함께
     } finally {
       if (started === session) button.disabled = false;
     }
@@ -322,7 +326,13 @@ function setSignup(on) {
   $("login-help").textContent = on
     ? "아이디는 영문 소문자, 숫자, 밑줄(_)로 3~32자, 비밀번호는 8자 이상입니다."
     : "뭘 발라야 할지 모를 때, 대신 골라 드려요.";
-  $("login-button").textContent = on ? "가입하고 시작하기" : "로그인";
+  $("login-button").textContent = on ? "일반으로 가입하기" : "로그인";
+  $("gold-button").textContent = "골드로 가입하기";
+  $("gold-button").hidden = !on;
+  if (on) { // 등급의 차이는 app/levels.py의 표와 같게 적습니다.
+    add($("login-button"), "small", "가격대만 · 추천 3개 · 하루 10번");
+    add($("gold-button"), "small", "정확한 가격과 할인율 · 추천 5개 · 하루 50번");
+  }
   $("switch-text").textContent = on ? "이미 계정이 있나요?" : "계정이 없나요?";
   $("switch").textContent = on ? "로그인" : "회원가입";
   $("login-error").textContent = "";
@@ -398,11 +408,11 @@ async function refreshLevel() {
 onSubmit("login-form", async (form) => {
   const error = $("login-error");
   error.textContent = "";
-  const account = Object.fromEntries(form);
+  const { level, ...account } = Object.fromEntries(form);
   $("switch").disabled = true;
   try {
     if (signingUp) {
-      const { status } = await api("/signup", account);
+      const { status } = await api("/signup", { ...account, level });
       if (status !== 201) {
         error.textContent = status === 429 ? TOO_MANY : status === 409 ? "이미 쓰고 있는 아이디입니다." : "아이디나 비밀번호 형식을 확인하세요.";
         return;

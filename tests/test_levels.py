@@ -37,6 +37,27 @@ def test_new_member_starts_as_basic():
     }
 
 
+@pytest.mark.parametrize("name, level, status, expected", [
+    ("join_basic", {"level": "일반"}, 201, "일반"), ("join_gold", {"level": "골드"}, 201, "골드"),
+    ("join_none", {}, 201, "일반"), ("join_admin", {"level": "운영"}, 422, None),
+])
+def test_level_is_chosen_when_signing_up(name, level, status, expected):
+    """운영은 고를 수 없고, 계정도 만들어지지 않습니다."""
+    account = {"username": name, "password": "my-password-1"}
+    assert client.post("/signup", json={**account, **level}).status_code == status
+    login = client.post("/login", json=account)
+    assert login.status_code == (200 if expected else 401)
+    if expected:
+        assert me({"Authorization": f"Bearer {login.json()['access_token']}"})["level"] == expected
+
+
+def test_signing_up_again_cannot_raise_the_level():
+    headers = signed_in("join_twice")
+    again = {"username": "join_twice", "password": "my-password-1", "level": "골드"}
+    assert client.post("/signup", json=again).status_code == 409
+    assert me(headers)["level"] == "일반"
+
+
 def test_daily_limit_survives_deleting_chats_and_resets_the_next_day(monkeypatch):
     headers, claude = signed_in("level2"), FakeClaude()
     chat_id = ask_api(monkeypatch, headers)[1][0]["chat"]["id"]

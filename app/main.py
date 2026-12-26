@@ -69,6 +69,8 @@ class SignupRequest(BaseModel):
     # 관리자 여부 칸은 없습니다. 요청에 넣어 보내도 무시됩니다.
     username: str = Field(pattern=r"^[a-z0-9_]{3,32}$")
     password: str = Field(min_length=8, max_length=128)
+    # 등급마다의 차이를 바로 확인하는 교육용이라 골드도 직접 고릅니다. 실제 서비스라면 결제나 승인이 있어야 합니다.
+    level: Literal["일반", "골드"] = "일반"
 
 
 class QueryRequest(BaseModel):
@@ -94,7 +96,9 @@ def home():
 def signup(body: SignupRequest):
     if not create_user(body.username, body.password):
         raise HTTPException(409, "Username already taken")
-    return {"username": body.username}
+    if body.level == "골드":
+        levels.set_gold(body.username, True)
+    return {"username": body.username, "level": body.level}
 
 
 @app.post("/login", dependencies=[Depends(limit_attempts)])
