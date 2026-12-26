@@ -1,6 +1,8 @@
 """상품 찾기. 진짜 Claude 대신, 역할마다 정해 둔 답을 주는 가짜를 씁니다. 상품도 지어낸 것입니다."""
 
 import json
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import anthropic
@@ -8,7 +10,8 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app import evaluate, finder, llm, main, products, traces
+from app import db as database
+from app import evaluate, finder, history, llm, products, traces
 from app.auth import create_token
 from app.db import connect
 from app.eval_questions import Question
@@ -351,9 +354,9 @@ def test_missing_price_is_searched_once_a_day():
 # --- API ---
 
 
-def ask_api(monkeypatch, headers, claude=None):
+def ask_api(monkeypatch, headers, claude=None, chat_id=None):
     monkeypatch.setattr(llm, "new_client", lambda: claude or FakeClaude())
-    response = TestClient(app).post("/products/query", json={"question": "건조한데 크림"}, headers=headers)
+    response = TestClient(app).post("/products/query", json={"question": "건조한데 크림", "chat_id": chat_id}, headers=headers)
     return response.status_code, [json.loads(line) for line in response.text.splitlines()]
 
 
@@ -365,8 +368,8 @@ def signed_in(name):
 def test_progress_comes_before_the_result(monkeypatch):
     status, lines = ask_api(monkeypatch, signed_in("shopper1"))
     assert status == 200
-    assert [line["done"] for line in lines[:-1]] == ["조건 분석", "검색", "추천", "정보 보충", "검증"]
-    assert lines[-1]["result"]["status"] == "ok"
+    assert [line["done"] for line in lines[1:-1]] == ["조건 분석", "검색", "추천", "정보 보충", "검증"]
+    assert lines[0]["chat"]["title"] == "건조한데 크림" and lines[-1]["result"]["status"] == "ok"
 
 
 def test_without_a_server_key_it_says_so(monkeypatch):
@@ -376,10 +379,10 @@ def test_without_a_server_key_it_says_so(monkeypatch):
 
 def test_daily_budget_is_shared_and_survives_deleting_history(monkeypatch):
     client, mine, other = TestClient(app), signed_in("spender1"), signed_in("spender2")
-    ask_api(monkeypatch, mine)
+    _, lines = ask_api(monkeypatch, mine)
     spent = llm.spent_today()
     assert spent == pytest.approx(traces.recent_runs(1)[0]["cost"]) and spent > 0
-    client.delete("/products/history", headers=mine)  # 기록을 지워도 쓴 돈은 그대로
+    client.delete(f"/chats/{lines[0]['chat']['id']}", headers=mine)  # 기록을 지워도 쓴 돈은 그대로
     assert llm.spent_today() == spent
     monkeypatch.setattr(llm, "DAILY_BUDGET", spent)
     claude = FakeClaude()
@@ -389,26 +392,75 @@ def test_daily_budget_is_shared_and_survives_deleting_history(monkeypatch):
     assert ask_api(monkeypatch, other)[0] == 200
 
 
-def test_history_is_mine_and_deleting_it_deletes_the_traces(monkeypatch):
-    client, mine, other = TestClient(app), signed_in("shopper3"), signed_in("shopper4")
-    ask_api(monkeypatch, mine)
-    ask_api(monkeypatch, other)
-    assert len(client.get("/products/history", headers=mine).json()) == 1
-    assert client.delete("/products/history", headers=mine).status_code == 204
-    assert client.get("/products/history", headers=mine).json() == []
-    assert len(client.get("/products/history", headers=other).json()) == 1
+def new_chat(monkeypatch, headers):
+    return ask_api(monkeypatch, headers)[1][0]["chat"]["id"]
+
+
+def test_each_chat_keeps_its_own_history_and_traces(monkeypatch):
+    client, headers = TestClient(app), signed_in("shopper3")
+    first, second = new_chat(monkeypatch, headers), new_chat(monkeypatch, headers)
+    assert ask_api(monkeypatch, headers, chat_id=first)[1][0]["chat"]["id"] == first  # 이어서 묻기
+    assert [chat["id"] for chat in client.get("/chats", headers=headers).json()] == [second, first]
+    assert len(client.get(f"/chats/{first}", headers=headers).json()) == 2
+
+    assert client.delete(f"/chats/{first}", headers=headers).status_code == 204
+    assert [chat["id"] for chat in client.get("/chats", headers=headers).json()] == [second]
+    assert len(client.get(f"/chats/{second}", headers=headers).json()) == 1
     with connect() as db:
-        left = {name for (name,) in db.execute("SELECT username FROM runs")}
+        left = {chat_id for (chat_id,) in db.execute("SELECT chat_id FROM runs")}
         orphans = db.execute("SELECT count(*) FROM steps WHERE run_id NOT IN (SELECT id FROM runs)").fetchone()
-    assert "shopper3" not in left and "shopper4" in left and orphans == (0,)
+    assert first not in left and second in left and orphans == (0,)
 
 
-def test_previous_search_is_passed_on(monkeypatch):
-    headers, claude = signed_in("shopper5"), FakeClaude()
-    ask_api(monkeypatch, headers)
-    ask_api(monkeypatch, headers, claude)
-    (previous,) = section("previous", claude.calls[0]["messages"][0]["content"])
+def test_someone_elses_chat_looks_missing(monkeypatch):
+    client, mine, other = TestClient(app), signed_in("shopper4"), signed_in("shopper10")
+    chat_id, claude = new_chat(monkeypatch, mine), FakeClaude()
+    missing = client.get("/chats/999999", headers=other)
+    for response in (client.get(f"/chats/{chat_id}", headers=other), client.delete(f"/chats/{chat_id}", headers=other)):
+        assert response.status_code == missing.status_code == 404 and response.content == missing.content
+    assert ask_api(monkeypatch, other, claude, chat_id)[0] == 404 and not claude.calls
+    assert client.get("/chats", headers=other).json() == []
+    assert len(client.get(f"/chats/{chat_id}", headers=mine).json()) == 1
+
+
+def test_chat_deleted_while_answering_leaves_nothing(monkeypatch):
+    headers = signed_in("shopper9")
+
+    def delete_then_answer(content):
+        history.delete_chat("shopper9", history.list_chats("shopper9")[0]["id"])
+        return pick_all(content)
+
+    assert ask_api(monkeypatch, headers, FakeClaude(recommend=delete_then_answer))[0] == 200
+    with connect() as db:
+        for table in ("chats", "product_messages", "runs"):
+            assert db.execute(f"SELECT count(*) FROM {table} WHERE username = 'shopper9'").fetchone() == (0,)
+
+
+def test_only_the_same_chat_is_passed_on(monkeypatch):
+    headers, same, fresh = signed_in("shopper5"), FakeClaude(), FakeClaude()
+    chat_id = new_chat(monkeypatch, headers)
+    ask_api(monkeypatch, headers, same, chat_id)
+    ask_api(monkeypatch, headers, fresh)
+    (previous,) = section("previous", same.calls[0]["messages"][0]["content"])
     assert previous["shown"][0]["price"] == "15000"
+    assert "15000" not in fresh.calls[0]["messages"][0]["content"]
+
+
+def test_old_history_moves_into_one_chat_per_user(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "old.db")
+    columns = "id INTEGER PRIMARY KEY, username TEXT, question TEXT"
+    with closing(sqlite3.connect(tmp_path / "old.db")) as db, db:
+        db.execute(f"CREATE TABLE product_messages ({columns}, result TEXT, created_at TEXT)")
+        db.execute(f"CREATE TABLE runs ({columns}, status TEXT, ms INTEGER, created_at TEXT)")
+        for name in ("a", "a", "b"):
+            db.execute("INSERT INTO product_messages (username, question, result) VALUES (?, '크림', '{}')", (name,))
+        db.execute("INSERT INTO runs (username, question) VALUES ('c', '실패한 질문')")
+    database.upgrade()
+    database.upgrade()  # 두 번 실행해도 그대로
+    chats = {name: history.list_chats(name) for name in "abc"}
+    assert [len(found) for found in chats.values()] == [1, 1, 1]
+    assert [len(history.recent_messages(found[0]["id"], 9)) for found in chats.values()] == [2, 1, 0]
+    assert history.delete_chat("c", chats["c"][0]["id"])
 
 
 def test_only_admins_see_traces_and_names_are_hidden(monkeypatch):

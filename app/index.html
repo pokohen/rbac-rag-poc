@@ -50,6 +50,12 @@
   nav { flex:1; overflow:auto; padding:14px 10px }
   nav button { width:100%; padding:5px 10px; text-align:left; color:#c2c3d1; font-weight:500 }
   nav button[aria-current="page"] { background:#363353; color:#f3f1ff; font-weight:650 }
+  #new-chat { background:#2b2a40; border:1px solid #514e77; color:#e6e3ff; margin-bottom:8px }
+  #chats-title { margin:16px 10px 6px; font-size:12px; color:var(--muted); font-weight:600 }
+  #chat-list { display:grid; gap:2px }
+  #chat-list button,#place { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  #clear { flex:none }
+  .description { flex:none }
   nav>button svg,#topic { color:var(--purple) }
   footer { padding:13px; background:#13141b }
   footer .avatar { position:relative }
@@ -163,8 +169,10 @@
       <button id="close-menu" class="mobile" aria-label="메뉴 닫기">✕</button>
     </header>
     <nav aria-label="메뉴">
-      <button class="row" id="product-channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></svg>상품 찾기</button>
+      <button class="row" id="new-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새로 만들기</button>
       <button class="row" id="trace-channel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>실행 기록</button>
+      <h2 id="chats-title">내 대화</h2>
+      <div id="chat-list"></div>
     </nav>
     <footer>
       <span class="avatar" id="initial" aria-hidden="true"></span>
@@ -186,7 +194,7 @@
       <div id="trace-list"></div>
     </section>
     <div id="chat">
-    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"><div class="stream" id="stream"></div></div>
+    <div id="messages" tabindex="0" role="log" aria-label="대화 내역"></div>
     <form class="row" id="ask-form">
       <svg aria-hidden="true"><use href="#hash"/></svg>
       <input name="question" maxlength="500" placeholder="예: 민감성 피부인데 2만 원대 수분크림 추천해줘" aria-label="질문" autocomplete="off" required>
@@ -196,12 +204,12 @@
   </main>
 </div>
 <dialog id="clear-dialog" aria-labelledby="clear-title">
-  <h2 id="clear-title">지난 대화를 모두 지울까요?</h2>
-  <p id="clear-help">내 질문과 답변, 처리 과정 기록이 모두 삭제되고 되돌릴 수 없습니다.</p>
+  <h2 id="clear-title">이 대화를 지울까요?</h2>
+  <p id="clear-help">이 대화의 질문과 답변, 처리 과정 기록이 삭제되고 되돌릴 수 없습니다.</p>
   <p class="error" role="alert" id="clear-error"></p>
   <div class="row">
     <button class="link" id="clear-cancel">취소</button>
-    <button class="primary" id="clear-confirm">모두 지우기</button>
+    <button class="primary" id="clear-confirm">지우기</button>
   </div>
 </dialog>
 <script>
@@ -217,6 +225,8 @@ const OFFLINE = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시�
 let token = null;
 let session = 0; // 같은 토큰이 다시 발급되어도 이전 로그인과 구분합니다.
 let signingUp = false;
+let chats = []; // 왼쪽 목록에 보이는 대화들. 하나의 모양은 makeChat을 보세요.
+let current = null; // 지금 보고 있는 대화
 
 async function send(path, body, method) {
   const headers = {};
@@ -299,10 +309,11 @@ function showLogin(message = "") {
   token = null;
   $("clear-dialog").close();
   $("clear").disabled = $("clear-confirm").disabled = false;
-  show("products");
+  chats = [];
+  current = null;
   $("trace-channel").hidden = true;
   setMenu(false);
-  for (const id of ["stream", "who", "initial", "trace-list", "trace-status", "eval-list"]) {
+  for (const id of ["messages", "chat-list", "who", "initial", "trace-list", "trace-status", "eval-list"]) {
     $(id).replaceChildren();
   }
   for (const form of document.forms) {
@@ -327,24 +338,20 @@ async function showApp() {
 
   const started = session;
   try {
-    const [history, runs] = await Promise.all([api("/products/history"), api("/admin/runs")]);
+    const [list, runs] = await Promise.all([api("/chats"), api("/admin/runs")]);
     if (started !== session) return;
-    if (history.status === 401) return showLogin(EXPIRED);
-    if (history.status !== 200) return showLogin(OFFLINE);
+    if (list.status === 401) return showLogin(EXPIRED);
+    if (list.status !== 200) return showLogin(OFFLINE);
     // 메뉴를 숨기는 것은 편의일 뿐입니다. 관리자가 아니면 서버가 404로 막습니다.
     $("trace-channel").hidden = runs.status !== 200;
-    for (const message of history.data) {
-      const date = readDate(message.created_at);
-      addMessage(message.question, true, date);
-      showResult(addMessage("", false, date), message.result);
-    }
-    if (history.data.length) add($("stream"), "p", "여기까지 지난 대화입니다", "muted divider");
+    chats = list.data.map(makeChat);
   } catch {
     if (started === session) showLogin(OFFLINE);
     return;
   }
   $("ask-form").elements.question.disabled = false;
-  greet();
+  if (chats.length) openChat(chats[0]);
+  else newChat();
 }
 
 onSubmit("login-form", async (form) => {
@@ -374,13 +381,89 @@ onSubmit("login-form", async (form) => {
   }
 });
 
-// --- 대화 ---
+// --- 대화 탭 ---
+
+// 대화마다 메시지를 담는 상자(box)를 따로 둡니다. 답을 기다리는 동안 다른 탭을 봐도
+// 답변은 원래 대화의 상자에 쌓입니다.
+function makeChat({ id = null, title = "새 대화" } = {}) {
+  const box = document.createElement("div");
+  box.className = "stream";
+  return { id, title, box, loaded: id === null, asked: false };
+}
+
+function newChat() {
+  // 아직 아무것도 묻지 않은 새 대화를 보고 있다면 또 만들지 않습니다.
+  if (current?.id !== null || current.asked) {
+    current = makeChat();
+    greet(current);
+  }
+  openChat(current);
+}
+
+async function openChat(chat) {
+  current = chat;
+  $("messages").replaceChildren(chat.box);
+  show("products");
+  $("messages").scrollTop = $("messages").scrollHeight;
+  $("ask-form").elements.question.focus();
+  if (chat.loaded || chat.loading) return;
+
+  const started = session;
+  chat.loading = true;
+  chat.box.replaceChildren();
+  const status = add(chat.box, "p", "불러오는 중…", "muted divider");
+  try {
+    const { status: code, data } = await api(`/chats/${chat.id}`);
+    if (started !== session) return;
+    if (code === 401) return showLogin(EXPIRED);
+    if (code === 404) return forget(chat); // 다른 창에서 지운 대화
+    if (code !== 200) throw new Error(code);
+    status.remove();
+    for (const message of data) {
+      const date = readDate(message.created_at);
+      addMessage(chat, message.question, true, date);
+      showResult(addMessage(chat, "", false, date), message.result);
+    }
+    if (!data.length) greet(chat); // 첫 질문이 실패해 저장된 답이 없는 대화
+    chat.loaded = true;
+    if (current === chat) $("messages").scrollTop = $("messages").scrollHeight;
+  } catch {
+    if (started === session) status.textContent = "불러오지 못했습니다. 왼쪽에서 대화를 다시 눌러 주세요.";
+  } finally {
+    chat.loading = false;
+  }
+}
+
+function forget(chat) {
+  chats = chats.filter((other) => other !== chat);
+  if (current !== chat) return drawChats();
+  current = null;
+  if (chats.length) openChat(chats[0]);
+  else newChat();
+}
+
+function drawChats() {
+  const reading = !$("chat").hidden;
+  $("chat-list").replaceChildren();
+  for (const chat of chats) {
+    const button = add($("chat-list"), "button", chat.title);
+    button.title = chat.title;
+    button.setAttribute("aria-current", reading && chat === current ? "page" : "false");
+    button.onclick = () => {
+      setMenu(false);
+      openChat(chat);
+    };
+  }
+  if (!chats.length) add($("chat-list"), "p", "아직 대화가 없어요.", "muted").style.padding = "0 10px";
+}
+
+// --- 메시지 ---
 
 // SQLite 시각은 UTC입니다. Z를 붙여 읽은 뒤 기기의 현지 시각으로 표시합니다.
 const readDate = (text) => new Date(text.replace(" ", "T") + "Z");
 
-function addMessage(text, mine = false, date = new Date()) {
-  const row = add($("stream"), "article", "", mine ? "mine" : "");
+function addMessage(chat, text, mine = false, date = new Date()) {
+  const row = add(chat.box, "article", "", mine ? "mine" : "");
   if (mine) add(row, "span", $("initial").textContent, "avatar").setAttribute("aria-hidden", "true");
   else row.append(document.querySelector(".brand .avatar").cloneNode(true));
   const body = add(row, "div", "", "grow");
@@ -395,8 +478,8 @@ function addMessage(text, mine = false, date = new Date()) {
   return body;
 }
 
-function greet() {
-  const hello = addMessage("피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요.");
+function greet(chat) {
+  const hello = addMessage(chat, "피부 타입, 고민, 예산을 알려 주시면 모아 둔 올리브영 스킨케어 상품에서 찾아 드려요.");
   add(hello, "p", NOTE, "muted");
   addExamples(hello);
 }
@@ -415,14 +498,16 @@ function addExamples(bubble) {
 }
 
 onSubmit("ask-form", async (form) => {
-  const askedWith = session;
-  $("clear").disabled = true; // 답변이 저장되기 전에 지우면 그 대화만 남습니다.
-  addMessage(form.get("question"), true);
+  const askedWith = session, chat = current;
+  if (!chat.loaded) return; // 지난 대화를 아직 불러오는 중
+  chat.asked = true;
+  $("clear").disabled = true; // 답을 받는 중에는 지우지 않습니다.
+  addMessage(chat, form.get("question"), true);
   $("ask-form").reset();
   $("ask-form").elements.question.focus();
-  const reply = addMessage(PROGRESS.시작);
+  const reply = addMessage(chat, PROGRESS.시작);
   try {
-    await findProducts(form.get("question"), reply, askedWith);
+    await findProducts(chat, form.get("question"), reply, askedWith);
   } catch {
     if (session === askedWith) reply.querySelector("p").textContent = OFFLINE;
   } finally {
@@ -443,12 +528,12 @@ const PROGRESS = {
   "검증": "마무리하고 있어요…",
 };
 
-async function findProducts(question, reply, askedWith) {
+async function findProducts(chat, question, reply, askedWith) {
   const text = reply.querySelector("p");
   const request = () => fetch("/products/query", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, chat_id: chat.id }),
   });
   let response = await request();
   if (response.status === 401 && await renew()) response = await request();
@@ -456,6 +541,7 @@ async function findProducts(question, reply, askedWith) {
   if (response.status === 401) return showLogin(EXPIRED);
   if (response.status !== 200) {
     text.textContent = {
+      404: "다른 창에서 지운 대화예요. '새로 만들기'를 눌러 다시 질문해 주세요.",
       429: "오늘 쓸 수 있는 양을 모두 썼어요. 내일 오전 9시 이후에 다시 이용해 주세요.",
       503: "서버에 Claude 키가 설정되어 있지 않아요. 관리자에게 알려 주세요.",
     }[response.status] ?? "질문을 처리하지 못했습니다.";
@@ -475,6 +561,12 @@ async function findProducts(question, reply, askedWith) {
       if (event.result) {
         finished = true;
         showResult(reply, event.result);
+      } else if (event.chat) {
+        if (chat.id === null) {
+          Object.assign(chat, event.chat);
+          chats.unshift(chat);
+          show($("chat").hidden ? "traces" : "products");
+        }
       } else {
         const again = event.attempt > 1;
         text.textContent = (again ? "더 정확하게 다시 확인하는 중이에요. " : "") + PROGRESS[event.done];
@@ -555,16 +647,15 @@ $("clear").onclick = () => {
 };
 $("clear-cancel").onclick = () => $("clear-dialog").close();
 $("clear-confirm").onclick = async () => {
-  const started = session;
+  const started = session, chat = current;
   $("clear-confirm").disabled = true;
   try {
-    const { status } = await api("/products/history", null, "DELETE");
+    const { status } = await api(`/chats/${chat.id}`, null, "DELETE");
     if (started !== session) return;
     if (status === 401) return showLogin(EXPIRED);
-    if (status !== 204) throw new Error(status);
+    if (status !== 204 && status !== 404) throw new Error(status);
     $("clear-dialog").close();
-    $("stream").replaceChildren();
-    greet();
+    forget(chat);
   } catch {
     if (started === session) $("clear-error").textContent = "지우지 못했습니다. 잠시 뒤 다시 시도하세요.";
   } finally {
@@ -574,18 +665,15 @@ $("clear-confirm").onclick = async () => {
 
 // --- 화면 바꾸기와 실행 기록 (관리자만) ---
 
-const VIEWS = {
-  products: ["상품 찾기", "피부 고민에 맞는 스킨케어 상품을 찾아 드려요", "product-channel"],
-  traces: ["실행 기록", "상품 찾기의 단계별 시간과 비용", "trace-channel"],
-};
-
 function show(view) {
-  $("chat").hidden = $("clear").hidden = view !== "products";
-  $("traces").hidden = view !== "traces";
-  [$("place").textContent, $("place-help").textContent] = VIEWS[view];
-  for (const [name, [, , button]] of Object.entries(VIEWS)) {
-    $(button).setAttribute("aria-current", name === view ? "page" : "false");
-  }
+  const traces = view === "traces";
+  $("chat").hidden = traces;
+  $("traces").hidden = !traces;
+  $("clear").hidden = traces || current.id === null;
+  $("place").textContent = traces ? "실행 기록" : current.title;
+  $("place-help").textContent = traces ? "상품 찾기의 단계별 시간과 비용" : "스킨케어 상품 찾기";
+  $("trace-channel").setAttribute("aria-current", traces ? "page" : "false");
+  drawChats();
 }
 
 const STATUS_NAMES = {
@@ -668,10 +756,9 @@ $("sidebar").onkeydown = (event) => {
   if (event.key === "Escape") setMenu(false);
 };
 matchMedia("(max-width:700px)").onchange = () => setMenu(false);
-$("product-channel").onclick = () => {
+$("new-chat").onclick = () => {
   setMenu(false);
-  show("products");
-  $("ask-form").elements.question.focus();
+  newChat();
 };
 $("switch").onclick = () => {
   setSignup(!signingUp);
@@ -697,7 +784,6 @@ async function restoreLogin() {
   }
   await showApp();
 }
-show("products");
 restoreLogin();
 </script>
 </body>

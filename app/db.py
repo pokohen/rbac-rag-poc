@@ -21,10 +21,17 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     username   TEXT NOT NULL REFERENCES users (username),
     expires_at INTEGER NOT NULL   -- 유닉스 시각(초)
 );
+-- 대화 하나가 화면 왼쪽의 탭 하나입니다. AUTOINCREMENT라서 지운 번호를 다시 쓰지 않습니다.
+CREATE TABLE IF NOT EXISTS chats (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL REFERENCES users (username),
+    title    TEXT NOT NULL
+);
 -- 상품 찾기: 대화 기록, 실행 기록, 실행 한 번 안의 단계들
 CREATE TABLE IF NOT EXISTS product_messages (
     id         INTEGER PRIMARY KEY,
     username   TEXT NOT NULL REFERENCES users (username),
+    chat_id    INTEGER REFERENCES chats (id),
     question   TEXT NOT NULL,
     result     TEXT NOT NULL,     -- 화면에 보여준 답과 카드(JSON)
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -32,6 +39,7 @@ CREATE TABLE IF NOT EXISTS product_messages (
 CREATE TABLE IF NOT EXISTS runs (
     id         INTEGER PRIMARY KEY,
     username   TEXT NOT NULL REFERENCES users (username),
+    chat_id    INTEGER REFERENCES chats (id),
     question   TEXT NOT NULL,
     status     TEXT NOT NULL,
     ms         INTEGER NOT NULL,
@@ -79,3 +87,19 @@ def connect() -> Iterator[sqlite3.Connection]:
             yield db
     finally:
         db.close()
+
+
+def upgrade() -> None:
+    """대화 탭이 없던 때의 DB를 고칩니다. 아이디마다 예전 대화를 탭 하나로 묶습니다."""
+    with connect() as db:
+        if any(column[1] == "chat_id" for column in db.execute("PRAGMA table_info(runs)")):
+            return
+        db.execute("BEGIN")  # 중간에 멈추면 모두 되돌립니다.
+        for table in ("product_messages", "runs"):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN chat_id INTEGER REFERENCES chats (id)")
+        db.execute(
+            "INSERT INTO chats (username, title) SELECT username, '예전 대화'"
+            " FROM (SELECT username FROM product_messages UNION SELECT username FROM runs)"
+        )
+        for table in ("product_messages", "runs"):
+            db.execute(f"UPDATE {table} SET chat_id = (SELECT id FROM chats WHERE chats.username = {table}.username)")

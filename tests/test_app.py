@@ -121,8 +121,9 @@ BAD_HEADERS = {"토큰 없음": {}, **{name: auth(t) for name, t in bad_tokens()
 def test_bad_token_is_401_everywhere(headers):
     responses = [
         client.post("/products/query", json={"question": "크림"}, headers=headers),
-        client.get("/products/history", headers=headers),
-        client.delete("/products/history", headers=headers),
+        client.get("/chats", headers=headers),
+        client.get("/chats/1", headers=headers),
+        client.delete("/chats/1", headers=headers),
         client.get("/admin/runs", headers=headers),
         client.get("/admin/evaluation", headers=headers),
     ]
@@ -188,7 +189,7 @@ PEOPLE = [
 @pytest.mark.parametrize("agent", ROBOTS)
 def test_robots_can_read_only_robots_txt(agent):
     headers = {"User-Agent": agent}
-    for path in ("/", "/docs", "/products/history"):
+    for path in ("/", "/docs", "/chats"):
         response = client.get(path, headers=headers)
         assert (response.status_code, response.text) == (403, "Forbidden")
     assert client.get("/robots.txt", headers=headers).status_code == 200
@@ -200,7 +201,7 @@ def test_people_are_let_in(agent):
 
 
 def test_every_response_says_do_not_index():
-    for path in ("/", "/robots.txt", "/products/history", "/no-such-page"):
+    for path in ("/", "/robots.txt", "/chats", "/no-such-page"):
         assert client.get(path).headers["x-robots-tag"] == robots.HEADER
     assert 'name="robots" content="noindex' in client.get("/").text
 
@@ -244,7 +245,7 @@ def login_browser(base_url="http://testserver"):
 def test_refresh_gives_a_working_access_token():
     browser, _ = login_browser()
     token = browser.post("/auth/refresh").json()["access_token"]
-    assert client.get("/products/history", headers=auth(token)).status_code == 200
+    assert client.get("/chats", headers=auth(token)).status_code == 200
 
 
 def test_refresh_cookie_is_protected():
@@ -264,7 +265,7 @@ def test_refresh_without_valid_cookie_is_401():
 def test_refresh_token_is_not_an_access_token():
     browser, _ = login_browser()
     token = browser.cookies["refresh_token"]
-    assert client.get("/products/history", headers=auth(token)).status_code == 401
+    assert client.get("/chats", headers=auth(token)).status_code == 401
 
 
 def test_database_keeps_only_the_hash():
