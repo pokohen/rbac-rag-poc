@@ -113,11 +113,11 @@ def save_price_check(goods_no: str) -> None:
 
 
 def needs_price_check(product: Product) -> bool:
-    """가격을 확인한 지 하루가 넘었는지. 하루 안에 찾아봤다면, 못 찾았더라도 다시 찾지 않습니다."""
+    """가격을 확인한 지 7일이 넘었는지. 하루 안에 찾아봤다면, 못 찾았더라도 다시 찾지 않습니다."""
     known = product.facts["price"].checked_at if "price" in product.facts else ""
     with connect() as db:
         (recent,) = db.execute(
-            "SELECT ? > datetime('now', '-1 day') OR EXISTS (SELECT 1 FROM price_checks"
+            "SELECT ? > datetime('now', '-7 days') OR EXISTS (SELECT 1 FROM price_checks"
             " WHERE goods_no = ? AND checked_at > datetime('now', '-1 day'))",
             (known, product.goods_no),
         ).fetchone()

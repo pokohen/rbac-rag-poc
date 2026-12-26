@@ -346,6 +346,13 @@ def test_old_price_is_updated_and_checked_against_the_budget():
     assert [s.name for s in work.steps[5:]] == ["검색", "추천", "정보 보충", "검증"]
 
 
+@pytest.mark.parametrize("days, old", [(6, False), (8, True)])
+def test_price_is_used_for_seven_days(days, old):
+    with products.connect() as db:
+        db.execute("UPDATE product_facts SET checked_at = datetime('now', ?)", (f"-{days} days",))
+    assert needs_price_check(load_products()[0]) == old
+
+
 def test_missing_price_is_searched_once_a_day():
     product = item(6, price=None)
     save_product(product)

@@ -14,7 +14,7 @@ class Level:
     name: str
     daily_questions: int | None  # None이면 제한 없음
     shown: int  # 추천할 상품 수
-    fresh_prices: bool  # 하루 지난 가격을 웹에서 다시 확인할지. 질문에 드는 돈이 가장 많이 늘어나는 기능입니다.
+    fresh_prices: bool  # 7일 지난 가격을 웹에서 다시 확인할지. 질문에 드는 돈이 가장 많이 늘어나는 기능입니다.
 
 
 BASIC = Level("일반", daily_questions=10, shown=3, fresh_prices=False)

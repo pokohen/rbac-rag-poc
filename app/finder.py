@@ -346,7 +346,7 @@ class Finder:
     # --- 에이전트 3: 정보 보충 (웹 검색) ---
 
     def refresh(self, state: State, step: Step) -> State:
-        """고른 상품 가운데 가격이 없거나 하루가 지난 것만 올리브영 검색 결과에서 다시 찾습니다."""
+        """고른 상품 가운데 가격이 없거나 7일이 지난 것만 올리브영 검색 결과에서 다시 찾습니다."""
         if not self.options.refresh:
             return {}
         old = [p.product for p in state["picks"] if needs_price_check(p.product)]
